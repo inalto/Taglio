@@ -1,0 +1,22 @@
+[package]
+name = "taglio-text"
+version.workspace = true
+edition.workspace = true
+license.workspace = true
+publish.workspace = true
+[lints]
+workspace = true
+[dependencies]
+taglio-geometry.workspace = true
+taglio-document.workspace = true
+serde.workspace = true
+serde_json.workspace = true
+thiserror.workspace = true
+ttf-parser = "0.25.1"
+fontdb = "0.24.0"
+rxing = "0.9.4"
+chrono.workspace = true
+csv.workspace = true
+[dev-dependencies]
+proptest.workspace = true
+tempfile.workspace = true

@@ -1,0 +1,16 @@
+[package]
+name = "taglio-app"
+version.workspace = true
+edition.workspace = true
+license.workspace = true
+publish.workspace = true
+[lints]
+workspace = true
+[[bin]]
+name = "taglio"
+path = "src/main.rs"
+[dependencies]
+eframe = { version = "0.38.1", default-features = false, features = ["default_fonts", "wgpu", "persistence", "accesskit", "wayland", "x11"] }
+egui_dock = "0.23.0"
+rfd = "0.18.0"
+serialport = { version = "4.10.1", default-features = false }

@@ -1,0 +1,67 @@
+use proptest::prelude::*;
+use taglio_geometry::{Affine, Contour, PathData, Point, Rect, Segment};
+fn pt() -> impl Strategy<Value = Point> {
+    (-1e3..1e3f64, -1e3..1e3f64).prop_map(Point::from)
+}
+fn seg() -> impl Strategy<Value = Segment> {
+    prop_oneof![Just(Segment::Line), (-1.5..1.5f64).prop_map(|bulge| Segment::Arc { bulge }), (pt(), pt()).prop_map(|(c1, c2)| Segment::Cubic { c1, c2 })]
+}
+fn path() -> impl Strategy<Value = PathData> {
+    (prop::collection::vec((pt(), seg()), 2..12), any::<bool>()).prop_map(|(v, closed)| {
+        let mut c = Contour { closed, ..Default::default() };
+        v.into_iter().for_each(|(p, s)| c.push(p, s));
+        if !closed { c.nodes.last_mut().unwrap().seg = Segment::Line; }
+        PathData { contours: vec![c] }
+    })
+}
+proptest! {
+    #[test]
+    fn reversing_twice_is_identity(p in path()) {
+        let mut q = p.clone();
+        q.reverse();
+        prop_assert!((q.length() - p.length()).abs() < 1e-3 * (1.0 + p.length()));
+        q.reverse();
+        prop_assert_eq!(q, p);
+    }
+    #[test]
+    fn inverse_transform_restores(p in path(), a in 0.0..6.0f64, s in 0.1..5.0f64, t in pt()) {
+        let m = Affine::translate(t.to_vec2()) * Affine::rotate(a) * Affine::scale_non_uniform(s, -s);
+        let q = p.transformed(m).transformed(m.inverse());
+        for (x, y) in p.contours[0].nodes.iter().zip(&q.contours[0].nodes) {
+            prop_assert!(x.p.distance(y.p) < 1e-6);
+        }
+    }
+    #[test]
+    fn bounds_contain_flattened_points(p in path()) {
+        // Flattening may leave the true curve by its tolerance.
+        let b = p.bounds().unwrap().inflate(0.051, 0.051);
+        for q in p.flatten(0.05).iter().flat_map(|l| l.pts.iter()) { prop_assert!(b.contains(*q), "{q:?} {b:?}"); }
+    }
+    #[test]
+    fn non_uniform_scaling_matches_pointwise(p in path(), sx in 0.2..3.0f64, sy in 0.2..3.0f64) {
+        let q = p.transformed(Affine::scale_non_uniform(sx, sy));
+        let l: f64 = p.flatten(0.001).iter().flat_map(|l| l.edges().map(|(a, b)| b - a).collect::<Vec<_>>()).map(|v| (v.x * sx).hypot(v.y * sy)).sum();
+        prop_assert!((q.length() - l).abs() < 0.01 * (1.0 + l), "{} {}", q.length(), l);
+    }
+    #[test]
+    fn serde_round_trip(p in path()) {
+        let s = serde_json::to_string(&p).unwrap();
+        let q: PathData = serde_json::from_str(&s).unwrap();
+        for (x, y) in p.contours[0].nodes.iter().zip(&q.contours[0].nodes) { prop_assert!(x.p.distance(y.p) < 1e-9); }
+    }
+    #[test]
+    fn offset_area_is_monotonic(w in 5.0..100.0f64, h in 5.0..100.0f64, d in 0.1..2.0f64) {
+        use taglio_geometry::boolean::{offset, Join};
+        let r = PathData::rect(Rect::new(0., 0., w, h), 0.0);
+        let g = offset(&r, d, Join::Round, 0.005).unwrap();
+        let want = w * h + 2.0 * (w + h) * d + std::f64::consts::PI * d * d;
+        prop_assert!((g.contours[0].signed_area() - want).abs() < 0.02 * (w + h), "{} {want}", g.contours[0].signed_area());
+    }
+}
+#[test]
+fn degenerate_inputs_do_not_panic() {
+    let dot = PathData { contours: vec![Contour::from_points([Point::ZERO, Point::ZERO], true), Contour::from_points([Point::ZERO], false), Contour::default()] };
+    let _ = (dot.bounds(), dot.length(), dot.flatten(0.1), dot.to_bez(), dot.nearest(Point::ZERO));
+    let huge = PathData::rect(Rect::new(-1e6, -1e6, 1e6, 1e6), 1e5);
+    assert!(huge.contours[0].signed_area() > 3.9e12);
+}

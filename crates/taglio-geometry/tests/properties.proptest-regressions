@@ -1,0 +1,7 @@
+# Seeds for failure cases proptest has generated in the past. It is
+# automatically read and these particular cases re-run before any
+# novel cases are generated.
+#
+# It is recommended to check this file in to source control so that
+# everyone who runs the test benefits from these saved cases.
+cc 29e851e59a15dff588d8f15c85c2bbe2b6be86c0ff423fd008099a3fe981d61f # shrinks to p = PathData { contours: [Contour { nodes: [Node { id: NodeId(0), p: (-535.8224975138596, 594.0258367666153), smooth: false, seg: Cubic { c1: (-997.4441236380529, 0.0), c2: (144.28581539193058, 323.22616729371) } }, Node { id: NodeId(1), p: (-225.020323492274, 0.0), smooth: false, seg: Line }, Node { id: NodeId(2), p: (0.0, 0.0), smooth: false, seg: Line }], closed: false, explicit_start: false }] }
