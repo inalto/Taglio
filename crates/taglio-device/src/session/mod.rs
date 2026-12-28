@@ -57,6 +57,8 @@ pub enum Activity {
     Settings,
     Origin,
     Console,
+    /// Listing, writing or deleting files on the controller.
+    Files,
 }
 /// How the controller is talked to, independent of the G-code profile.
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize)]
@@ -180,6 +182,11 @@ pub enum Event {
     SettingsRestored(usize),
     UserOrigin(Option<[f64; 2]>),
     Files(Vec<ControllerFile>),
+    /// Content of a file read back from the controller.
+    FileData {
+        name: String,
+        data: Vec<u8>,
+    },
     Audit(AuditEntry),
 }
 #[derive(Debug, Clone, PartialEq, thiserror::Error)]
@@ -216,6 +223,8 @@ pub enum SessionError {
     Settings(#[from] SettingsError),
     #[error(transparent)]
     File(#[from] FileError),
+    #[error("the job on the memory card may still be running; press Stop first")]
+    CardRunning,
     #[error("too many commands are waiting")]
     QueueFull,
     #[error("the G-code profile has no usable block '{0}'")]
@@ -299,6 +308,7 @@ pub enum Command {
         token: StartToken,
     },
     DeleteFile(String),
+    DownloadFile(String),
 }
 /// What the session knows, copied at one moment.
 #[derive(Debug, Clone, PartialEq, Serialize)]
@@ -319,6 +329,8 @@ pub struct SessionSnapshot {
     pub origin_shifted: bool,
     pub settings: Option<MachineSettings>,
     pub progress: Option<JobProgress>,
+    /// File being written to the controller, and the share already written.
+    pub transfer: Option<(String, f64)>,
     /// Session clock when this was taken.
     pub taken: Duration,
 }

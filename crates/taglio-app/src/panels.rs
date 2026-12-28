@@ -126,7 +126,8 @@ pub fn default_layout(beginner: bool) -> DockState<Tab> {
     } else {
         vec![Tab::Operations, Tab::Properties, Tab::Materials, Tab::Art, Tab::Optimization]
     };
-    let [_, r] = s.split_right(NodeIndex::root(), 0.74, right);
+    let [_, r] =
+        if crate::i18n::rtl() { s.split_left(NodeIndex::root(), 0.26, right) } else { s.split_right(NodeIndex::root(), 0.74, right) };
     let low = if beginner { vec![Tab::Laser, Tab::Jog] } else { vec![Tab::Laser, Tab::Jog, Tab::Console, Tab::Camera] };
     s.split_below(r, 0.52, low);
     d
@@ -238,7 +239,8 @@ pub fn window(a: &mut App, ui: &mut Ui) {
     egui::Panel::top("bar").show(ui, |ui| toolbar(a, ui));
     egui::Panel::bottom("status").show(ui, |ui| status(a, ui));
     egui::Panel::bottom("colours").show(ui, |ui| palette(a, ui));
-    egui::Panel::left("tools").resizable(false).exact_size(40.0).show(ui, |ui| tools(a, ui));
+    let side = if crate::i18n::rtl() { egui::Panel::right("tools") } else { egui::Panel::left("tools") };
+    side.resizable(false).exact_size(40.0).show(ui, |ui| tools(a, ui));
     egui::CentralPanel::no_frame().show(ui, |ui| {
         let mut dock = std::mem::replace(&mut a.dock, DockState::new(vec![]));
         let style = egui_dock::Style::from_egui(ui.style());
@@ -266,7 +268,8 @@ fn tools(a: &mut App, ui: &mut Ui) {
     });
 }
 fn toolbar(a: &mut App, ui: &mut Ui) {
-    ui.horizontal_wrapped(|ui| {
+    let size = vec2(ui.available_width(), ui.spacing().interact_size.y);
+    ui.allocate_ui_with_layout(size, crate::i18n::row().with_main_wrap(true), |ui| {
         for g in [
             &["new", "open", "save", "import"][..],
             &["undo", "redo"],
@@ -325,7 +328,8 @@ fn transform(a: &mut App, ui: &mut Ui) {
     }
 }
 fn palette(a: &mut App, ui: &mut Ui) {
-    ui.horizontal_wrapped(|ui| {
+    let size = vec2(ui.available_width(), ui.spacing().interact_size.y);
+    ui.allocate_ui_with_layout(size, crate::i18n::row().with_main_wrap(true), |ui| {
         ui.spacing_mut().item_spacing.x = 3.0;
         for o in a.editor.project().operations.clone() {
             let (r, resp) = ui.allocate_exact_size(vec2(26.0, 18.0), egui::Sense::click());
@@ -347,13 +351,14 @@ fn palette(a: &mut App, ui: &mut Ui) {
     });
 }
 fn status(a: &mut App, ui: &mut Ui) {
-    ui.horizontal(|ui| {
+    let size = vec2(ui.available_width(), ui.spacing().interact_size.y);
+    ui.allocate_ui_with_layout(size, crate::i18n::row(), |ui| {
         let u = a.editor.project().units;
         let t = a.cursor.map_or_else(|| "X —  Y —".into(), |c| format!("X {:.2}  Y {:.2} {}", u.from_mm(c.x), u.from_mm(c.y), u.suffix()));
         ui.add_sized([170.0, 18.0], egui::Label::new(RichText::new(t).monospace()));
         ui.separator();
         ui.label(if a.status.is_empty() { a.tool.hint().into_owned() } else { a.status.clone() });
-        ui.with_layout(egui::Layout::right_to_left(egui::Align::Center), |ui| {
+        ui.with_layout(crate::i18n::row_end(), |ui| {
             crate::machine::status_line(a, ui);
             for j in &a.jobs {
                 ui.separator();
@@ -1131,7 +1136,7 @@ fn text(a: &mut App, t: &mut TextShape, ui: &mut Ui) {
     }
     match taglio_text::variables::fields_used(&t.text) {
         Err(e) => {
-            ui.colored_label(theme::DANGER, e.to_string());
+            ui.colored_label(theme::DANGER, crate::messages::localize(&e.to_string()));
         }
         Ok(f) if !f.is_empty() => {
             ui.weak(tr("variables-hint", "Values come from the panel “Variable text”."));
@@ -1560,7 +1565,7 @@ fn variables(a: &mut App, ui: &mut Ui) {
                             ui.label(t);
                         }
                         Err(e) => {
-                            ui.colored_label(theme::DANGER, e.to_string());
+                            ui.colored_label(theme::DANGER, crate::messages::localize(&e.to_string()));
                         }
                     }
                 }
@@ -1689,7 +1694,19 @@ fn rotary(a: &mut App, ui: &mut Ui) {
             Num::new(d).range(0.1, 10_000.0).suffix("mm").named("taper").show(ui);
             ui.end_row();
         }
-        check(ui, "cylinder", "Correct the curved surface (fixed head)", &mut r.cylinder_correction);
+        if r.axis == Axis::Z {
+            check(ui, "cylinder", "Correct the curved surface (fixed head)", &mut r.cylinder_correction);
+            if r.cylinder_correction {
+                let mut h = r.lens_height.unwrap_or(150.0);
+                ui.label(tr("lens-height", "Distance from the scan head"));
+                Num::new(&mut h).range(1.0, 5000.0).suffix("mm").named("lens-height").show(ui);
+                r.lens_height = Some(h);
+                ui.end_row();
+            }
+            r.slice = r.slice.or(Some(1.0));
+        } else {
+            r.cylinder_correction = false;
+        }
         let mut s = r.slice.is_some();
         check(ui, "slices", "Turn in steps", &mut s);
         if s != r.slice.is_some() {
@@ -1710,6 +1727,13 @@ fn rotary(a: &mut App, ui: &mut Ui) {
                 format!("{} {}", crate::messages::localize(&d.message), crate::messages::localize(&d.remedy)),
             );
         }
+        if r.axis == Axis::Z {
+            ui.weak(tr(
+                "rotary-z",
+                "For heads that mark without moving the object: a strip is marked under the middle of the lens, then the Z axis turns the object. The present position belongs to the middle of the work area.",
+            ));
+        }
+        wrapped(a, &r, ui);
         ui.weak(tr("rotary-warning", "Do not home the machine while the rotary is connected in place of an axis."));
         ui.horizontal(|ui| {
             let why = crate::machine::why_not_ready(a);
@@ -1731,6 +1755,70 @@ fn rotary(a: &mut App, ui: &mut Ui) {
             Ok(())
         });
     }
+}
+/// The artwork on the object. Dragging turns it.
+fn wrapped(a: &App, r: &taglio_document::RotarySettings, ui: &mut Ui) {
+    use taglio_production::rotary::RotaryView;
+    let leaves: Vec<_> =
+        a.editor.project().shapes.iter().filter(|s| s.visible).filter_map(|s| a.scene.get(s.id)).flat_map(|s| &s.leaves).collect();
+    let Some(b) = taglio_document::geometry::union_bounds(leaves.iter().map(|l| Some(l.bounds))) else { return };
+    let along = if r.axis == Axis::X { b.height() } else { b.width() };
+    let room =
+        (along * 0.1).max(r.object_diameter * 0.1).max(((r.taper_diameter.unwrap_or(0.0) - r.object_diameter).abs() - along) / 2.0 + 1.0);
+    let area = b.inflate(room, room);
+    let Ok(v) = RotaryView::new(r, area) else { return };
+    let (resp, p) = ui.allocate_painter(egui::vec2(ui.available_width(), 150.0), egui::Sense::drag());
+    let resp = resp.on_hover_text(tr("rotary-view", "How the artwork lies on the object. Drag to turn it."));
+    let id = ui.scope_id().with("rotary-view");
+    let turn = ui.data(|d| d.get_temp::<f32>(id)).unwrap_or(0.0) + resp.drag_delta().y / 60.0;
+    ui.data_mut(|d| d.insert_temp(id, turn));
+    p.rect_filled(resp.rect, 4.0, theme::canvas(ui.visuals().dark_mode).page);
+    let (u0, u1) = if r.axis == Axis::X { (area.y0, area.y1) } else { (area.x0, area.x1) };
+    let widest = r.object_diameter.max(r.taper_diameter.unwrap_or(0.0));
+    let k = (f64::from(resp.rect.width() - 20.0) / (u1 - u0 + widest * 0.3)).min(f64::from(resp.rect.height() - 16.0) / widest);
+    let c = resp.rect.center();
+    let (sin, cos) = f64::from(turn).sin_cos();
+    // Seen from the front, slightly from the end: circles become narrow ellipses.
+    let project = |q: [f64; 3]| {
+        let (side, up) = (q[1] * cos + q[2] * sin, q[2] * cos - q[1] * sin);
+        (c + egui::vec2(((q[0] - (u0 + u1) / 2.0 + up * 0.15) * k) as f32, (-side * k) as f32), up > 0.0)
+    };
+    let edge = egui::Stroke::new(1.0, ui.visuals().weak_text_color());
+    let (r0, r1) = (r.object_diameter / 2.0, r.taper_diameter.unwrap_or(r.object_diameter) / 2.0);
+    let ring = |u: f64, r: f64, i: usize| project_flat(c, k, (u0 + u1) / 2.0, u, r, i);
+    for (u, r) in [(u0, r0), (u1, r1)] {
+        p.add(egui::Shape::closed_line((0..48).map(|i| ring(u, r, i)).collect(), edge));
+    }
+    for i in [12, 36] {
+        p.line_segment([ring(u0, r0, i), ring(u1, r1, i)], edge);
+    }
+    let ink = egui::Stroke::new(1.2, ui.visuals().strong_text_color());
+    let hidden = egui::Stroke::new(0.6, ui.visuals().weak_text_color().gamma_multiply(0.4));
+    // A view this small needs no more; huge drawings must not slow the panel down.
+    let mut budget = 40_000usize;
+    for l in leaves.iter().flat_map(|l| &l.lines) {
+        let ends = l.pts.iter().copied().chain(l.closed.then(|| l.pts[0]));
+        let mut last: Option<Point> = None;
+        for q in ends {
+            if let Some(o) = last {
+                let n = (o.distance(q) / (widest * 0.05)).ceil().clamp(1.0, 200.0) as usize;
+                budget = budget.saturating_sub(n);
+                if budget == 0 {
+                    return;
+                }
+                for i in 0..n {
+                    let (x, y) = (project(v.wrap(o.lerp(q, i as f64 / n as f64))), project(v.wrap(o.lerp(q, (i + 1) as f64 / n as f64))));
+                    p.line_segment([x.0, y.0], if x.1 && y.1 { ink } else { hidden });
+                }
+            }
+            last = Some(q);
+        }
+    }
+}
+/// Point `i` of 48 on the end of the object.
+fn project_flat(c: egui::Pos2, k: f64, middle: f64, u: f64, r: f64, i: usize) -> egui::Pos2 {
+    let (s, up) = (i as f64 / 48.0 * std::f64::consts::TAU).sin_cos();
+    c + egui::vec2(((u - middle + r * up * 0.15) * k) as f32, (-r * s * k) as f32)
 }
 fn print_cut(a: &mut App, ui: &mut Ui) {
     let old = a.editor.project().print_and_cut.clone();
@@ -1786,7 +1874,7 @@ fn print_cut(a: &mut App, ui: &mut Ui) {
                 );
             }
             Err(e) => {
-                ui.colored_label(theme::DANGER, e.to_string());
+                ui.colored_label(theme::DANGER, crate::messages::localize(&e.to_string()));
             }
         }
     }

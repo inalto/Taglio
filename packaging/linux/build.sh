@@ -12,7 +12,7 @@ mkdir -p "dist/$name"
 cp "$bin/taglio" "$bin/taglio-sim" "dist/$name/"
 "$bin/taglio" --write-icon "dist/$name/taglio.png" 256
 cp packaging/linux/taglio.desktop packaging/linux/taglio-mime.xml packaging/linux/install.sh "dist/$name/"
-cp -r samples docs LICENSE-MIT LICENSE-APACHE CHANGELOG.md "dist/$name/"
+cp -r samples docs plugins LICENSE-MIT LICENSE-APACHE CHANGELOG.md "dist/$name/"
 chmod 755 "dist/$name/install.sh"
 tar -C dist -czf "dist/$name.tar.gz" "$name"
 echo "dist/$name.tar.gz"

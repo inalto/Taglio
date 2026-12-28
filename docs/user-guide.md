@@ -73,7 +73,21 @@ For **print and cut**, print the drawing with two marks. Point the laser at each
 
 ## Rotary
 
-Enter the diameter of the object. Use **Turn once and back** to check the scale: the object must return to the same place. Do not home the machine while the rotary is connected in place of an axis.
+Enter the diameter of the object. Use **Turn once and back** to check the scale: the object must return to the same place. Do not home the machine while the rotary is connected in place of an axis. The picture at the bottom shows how the artwork lies on the object; drag to turn it.
+
+For a head that marks without moving the object, such as a galvo head that takes G-code, connect the rotary to the Z axis and choose **Z**. A strip is marked under the middle of the lens, then the object turns. The device settings need a Z axis.
+
+## Lens field correction
+
+Lenses of galvo heads bend straight lines. **Laser → Correct the lens field…** opens a pattern of crosses. Mark it, measure where the crosses are, enter the positions and calculate. The correction is then used for every job of this device. Mark the pattern again and measure it before real work. A moving gantry needs no correction.
+
+## Files on the machine
+
+Marlin boards with a memory card can store a job and run it without the computer. The panel **Controller files** writes, starts and deletes files. Only a file written in the same session can be started, because Marlin cannot tell what is in a file. Such a job can be stopped but not paused. If the connection breaks, the machine goes on working: connect again and press **Stop**, or use the emergency stop.
+
+## Other programs
+
+Switch on **Settings → Other programs → Accept files from other programs**. The folder `plugins` has an extension for Inkscape and a macro for CorelDRAW that was never tried.
 
 ## Series
 

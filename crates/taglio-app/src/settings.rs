@@ -30,6 +30,7 @@ pub struct Draft {
     device: Option<DeviceProfile>,
     ports: Vec<Discovered>,
     query: String,
+    password: String,
     pub capture: Option<String>,
     clash: Option<(String, Chord, Vec<String>)>,
     profile: Option<GcodeProfile>,
@@ -50,12 +51,13 @@ pub fn install_language(p: &Preferences, dirs: &taglio_library::store::Dirs) {
     let _ = i.load_dir(&dirs.translations());
     let want = p.general.language.clone().or_else(system_language).unwrap_or_else(|| "en".into());
     i.select(&want);
+    crate::i18n::set_rtl(i.locale().rtl);
     if i.locale().code == "en" {
         crate::i18n::install(None);
     } else {
         crate::i18n::install(Some(Box::new(move |k| {
             let t = i.tr(k);
-            (t != k).then(|| t.into_owned())
+            (t != k).then(|| if i.locale().rtl { crate::i18n::visual(&t) } else { t.into_owned() })
         })));
     }
 }
@@ -364,8 +366,20 @@ fn device(a: &mut App, d: &mut DeviceProfile, ui: &mut Ui) {
             }
             Connection::Http { url } => {
                 ui.label(tr("host", "Address"));
-                ui.text_edit_singleline(url);
+                ui.text_edit_singleline(url)
+                    .on_hover_text(tr("http-hint", "http://address/path, or http://user@address/path if the device asks for a sign-in"));
                 ui.end_row();
+                if url.contains('@') {
+                    ui.label(tr("password", "Password"));
+                    let p = &mut a.panel.settings.password;
+                    if ui.add(egui::TextEdit::singleline(p).password(true)).changed() {
+                        taglio_device::transport::remember_password(url, p);
+                    }
+                    ui.end_row();
+                    ui.label("");
+                    ui.weak(tr("password-hint", "Kept until Taglio is closed, never saved. HTTP does not encrypt it."));
+                    ui.end_row();
+                }
             }
             Connection::Offline | Connection::Simulator => {}
         }
@@ -430,9 +444,16 @@ fn device(a: &mut App, d: &mut DeviceProfile, ui: &mut Ui) {
                 (Capability::VariablePower, "cap-power", "Power follows speed"),
                 (Capability::Pointer, "cap-pointer", "Pointer"),
                 (Capability::TestFire, "cap-fire", "Test fire"),
+                (Capability::Frequency, "cap-frequency", "Pulse frequency"),
+                (Capability::QPulse, "cap-pulse", "Pulse length"),
+                (Capability::GalvoTiming, "cap-timing", "Galvo delays"),
             ] {
                 let mut on = d.can(c);
-                if ui.checkbox(&mut on, tr(key, en)).changed() {
+                let mut r = ui.checkbox(&mut on, tr(key, en));
+                if matches!(c, Capability::Frequency | Capability::QPulse | Capability::GalvoTiming) {
+                    r = r.on_hover_text(tr("cap-source-hint", "Needs a G-code profile that sends these values to your laser source"));
+                }
+                if r.changed() {
                     if on {
                         d.capabilities.insert(c);
                     } else {

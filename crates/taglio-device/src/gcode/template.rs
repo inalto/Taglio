@@ -16,7 +16,8 @@ macro_rules! vars {
 }
 vars! {
     X = "x", Y = "y", Z = "z", I = "i", J = "j", Speed = "speed", Feed = "feed", Feedrate = "feedrate", Power = "power", Rpm = "rpm",
-    Dwell = "dwell", Tool = "tool", Frequency = "frequency", QPulse = "q_pulse", ProbeX = "probe_x", ProbeY = "probe_y", ProbeZ = "probe_z",
+    Dwell = "dwell", Tool = "tool", Frequency = "frequency", QPulse = "q_pulse",
+    OnDelay = "laser_on_delay", OffDelay = "laser_off_delay", EndDelay = "mark_end_delay", CornerDelay = "polygon_delay", ProbeX = "probe_x", ProbeY = "probe_y", ProbeZ = "probe_z",
     Operation = "operation", Pass = "pass", LaserMode = "laser_mode",
 }
 /// Position is one-based and counts characters.

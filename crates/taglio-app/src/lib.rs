@@ -5,6 +5,7 @@ pub mod canvas;
 pub mod commands;
 pub mod dialogs;
 pub mod field;
+pub mod galvo;
 pub mod i18n;
 pub mod icons;
 pub mod jobs;
@@ -59,7 +60,7 @@ fn args() -> Args {
     }
     a
 }
-/// Work without a window that keeps the repository in step with the code.
+/// Work without a window: files for the repository, and passing a drawing to the running program.
 fn tools_for_developers() -> Option<Result<(), String>> {
     let mut it = std::env::args_os().skip(1);
     let what = it.next()?;
@@ -71,6 +72,17 @@ fn tools_for_developers() -> Option<Result<(), String>> {
             let n = it.next().and_then(|n| n.to_string_lossy().parse().ok()).unwrap_or(256u32).clamp(16, 1024);
             let img = taglio_camera::Rgba { width: n, height: n, data: icons::app_icon(n) };
             write(p, img.encode_png().map_err(|e| e.to_string())?)
+        }),
+        // For macros of other programs, which cannot easily use the bridge themselves.
+        "--send" => path(it.next()).and_then(|p| {
+            let p = std::path::absolute(&p).map_err(|e| format!("{}: {e}", p.display()))?;
+            let dirs = match (it.next(), it.next()) {
+                (Some(o), Some(d)) if o == "--data-dir" => taglio_library::store::Dirs::rooted(PathBuf::from(d)),
+                _ => taglio_library::store::Dirs::resolve().map_err(|e| e.to_string())?,
+            };
+            taglio_library::bridge::BridgeClient::connect(&dirs.bridge_file())
+                .and_then(|mut c| c.import_file(&p))
+                .map_err(|e| e.to_string())
         }),
         _ => return None,
     })

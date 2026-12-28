@@ -1,8 +1,11 @@
 # Integration bridge
 
 Lets a drawing program on the same computer hand a file to a running Taglio. It is off until the user turns it on
-under Settings > Other programs. There is no finished macro for CorelDRAW or any other program; this page is
-what the author of one needs.
+under Settings > Other programs. The [plugins](../plugins/README.md) folder has an extension for Inkscape
+and an untested macro for CorelDRAW; this page is what the author of another one needs.
+
+The simplest way is the command `taglio --send FILE`: it passes the file to the running Taglio and ends with code 0,
+or with 1 if Taglio is not running, does not accept files or refuses this one.
 
 A plug-in should export the selection or all pages as SVG (or PDF), with text converted to curves and images kept with
 their transparency, wait until the file is complete, and then send `import_file`.

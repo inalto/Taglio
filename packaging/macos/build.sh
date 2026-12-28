@@ -24,7 +24,7 @@ for s in 16 32 128 256 512; do
 done
 iconutil -c icns -o "$app/Contents/Resources/taglio.icns" "$stage/icon.iconset"
 rm -r "$stage/icon.iconset"
-cp -r samples docs LICENSE-MIT LICENSE-APACHE "$app/Contents/Resources/"
+cp -r samples docs plugins LICENSE-MIT LICENSE-APACHE "$app/Contents/Resources/"
 if [ -n "${SIGN:-}" ]; then
     codesign --force --options runtime --timestamp --sign "$SIGN" "$app/Contents/MacOS/taglio-sim"
     codesign --force --options runtime --timestamp --entitlements packaging/macos/entitlements.plist --sign "$SIGN" "$app"

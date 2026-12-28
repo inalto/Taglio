@@ -206,7 +206,7 @@ fn poll(a: &mut App) {
             a.camera.frame = Some(f);
         }
         Some(Err(e)) => {
-            a.camera.error = Some(e.to_string());
+            a.camera.error = Some(crate::messages::localize(&e.to_string()));
             a.camera.live = None;
         }
         None => {}

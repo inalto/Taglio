@@ -202,16 +202,14 @@ fn next_line(r: &mut BufReader<&TcpStream>, s: &Shared) -> Option<Vec<u8>> {
             Ok(0) => return None,
             Ok(_) if line.last() == Some(&b'\n') => return Some(line),
             Ok(_) => {}
-            Err(e) if matches!(e.kind(), ErrorKind::WouldBlock | ErrorKind::TimedOut | ErrorKind::Interrupted) => {}
+            Err(e) if matches!(e.kind(), ErrorKind::WouldBlock | ErrorKind::Interrupted) => std::thread::sleep(POLL / 10),
             Err(_) => return None,
         }
     }
 }
 fn serve(c: &TcpStream, s: &Shared) -> std::io::Result<()> {
-    // Some systems let accepted sockets inherit non-blocking mode.
-    c.set_nonblocking(false)?;
-    c.set_read_timeout(Some(POLL))?;
-    c.set_write_timeout(Some(Duration::from_secs(5)))?;
+    // Receiving with a short timeout can fail on Windows with error 997 instead of timing out.
+    c.set_nonblocking(true)?;
     c.set_nodelay(true)?;
     let mut r = BufReader::new(c);
     while let Some(line) = next_line(&mut r, s) {
@@ -307,7 +305,7 @@ fn read_info(p: &Path) -> Result<Info> {
     serde_json::from_slice(&store::read_limited(p, 1 << 16)?).map_err(|e| LibraryError::corrupt(p.display().to_string(), e))
 }
 
-/// For `taglio <file>` passing a file to the running instance, and as a reference client.
+/// For `taglio --send <file>` passing a file to the running instance, and as a reference client.
 pub struct BridgeClient {
     stream: BufReader<TcpStream>,
     token: String,

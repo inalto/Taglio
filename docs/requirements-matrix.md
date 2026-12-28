@@ -39,7 +39,7 @@ Short names: `doc` = taglio-document, `geo` = taglio-geometry, `plan` = taglio-p
 | FR-B09 Deformation | tested | geo `warp`, prod `rotary` | geo; S6 | |
 | FR-B10 Productivity tools | implemented | prod `shapes`, `center`, `jog`; app `production` | prod | No game controller on Linux; mapping cannot be edited in the interface; never tried with a real controller |
 | FR-B11 3D and depth objects | tested | ras `mesh` | ras `mesh` | Source formats chosen: STL and height-map images. Semantics of other products unknown |
-| FR-C01 Font system | partial | text `fonts`, `shx` | text | SHX is tested with generated files only. No shaping for Arabic, Indic scripts or ligatures |
+| FR-C01 Font system | tested | text `fonts`, `shx` | text | Shaping for joined scripts, both directions and ligatures. SHX is tested with generated files only |
 | FR-C02 Text layout | tested | text `layout` | text | |
 | FR-C03 Variable text | tested | text `variables` | text; S2 | |
 | FR-C04 Production batches | tested | prod `batch`, app `production` | prod; S6 | |
@@ -54,7 +54,7 @@ Short names: `doc` = taglio-document, `geo` = taglio-geometry, `plan` = taglio-p
 | FR-E03 Common settings | tested | doc `operation`, plan | plan | |
 | FR-E04 Vector settings | tested | plan `vector` | plan; S3 | Perforated tabs are defined by length on the material, not by pulse time |
 | FR-E05 Fill, raster settings | tested | plan `fill`, `raster` | plan | |
-| FR-E06 Machine-specific settings | partial | doc `operation`, dev | `frequency_is_sent_where_supported` | Galvo delays are stored but refused on output: no adapter supports them |
+| FR-E06 Machine-specific settings | tested | doc `operation`, dev `gcode` | `frequency_is_sent_where_supported`, `galvo_delays_need_the_capability_and_a_command` | Frequency, pulse length and galvo delays are sent through variables of a G-code profile that the user writes for the laser source; without such a profile they are refused |
 | FR-E07 Material library | tested | lib `materials` | lib | The interface resolves import conflicts by keeping both versions; choosing per item exists in the library only |
 | FR-F01 Planner | tested | plan | plan; S1–S7 | |
 | FR-F02 Ordering | tested | plan `order` | `inner_contours_come_first`, `cut_last_priority_and_travel` | |
@@ -70,15 +70,15 @@ Short names: `doc` = taglio-document, `geo` = taglio-geometry, `plan` = taglio-p
 | FR-G05 CAM output | tested | dev `gcode` | dev `gcode`; S1 | |
 | FR-G06 Printing | implemented | app `dialogs`, io `pdf` | io `pdf` | Makes a PDF and hands it to the system's print command |
 | FR-H01 Profiles | tested | dev `adapters`, app `settings` | `device_profiles_round_trip`, `identifying_moves_nothing` | Discovery never ran with a real board |
-| FR-H02 Connections | partial | dev `transport` | `tcp_session_against_the_server` | Serial never ran with a real port; no TLS or login for HTTP |
+| FR-H02 Connections | partial | dev `transport` | `tcp_session_against_the_server`, `serial_session_over_a_pseudo_terminal` (macOS, Linux), `http_sign_in` | Serial was tested over a pseudo-terminal, never with a real port. HTTP signs in with the Basic scheme; there is no TLS |
 | FR-H03 Protocol families | partial | dev `adapters` | `every_dialect_reproduces_the_plan` | GRBL, GRBL-M3, FluidNC, Marlin, Smoothieware, LinuxCNC files and custom G-code. The other families are unsupported, see [unknowns](unknowns.md) |
 | FR-H04 Support matrix | tested | dev `adapters` | `registry_is_honest`; S7 | [support-matrix.md](support-matrix.md) |
 | FR-H05 Job lifecycle | tested | dev `session` | dev `session`; S4 | |
 | FR-H06 Position, origin | tested | dev `session`, app `machine` | `jobs_from_user_origin_and_current_position` | |
 | FR-H07 Jogging, framing | tested | dev `session` | `jogging`, `frame_is_dark_and_bounded`, `pointer_needs_the_capability_and_low_power` | |
-| FR-H08 Controller files | partial | dev `session` | `files_on_the_controller` | Works with the simulator only; no download |
+| FR-H08 Controller files | partial | dev `session`, `session::engine::card` | `files_on_the_controller`, `marlin_runs_a_job_from_the_card`, `a_card_job_stops_and_a_changed_file_never_starts` | Memory card of Marlin boards, against the simulator only. Marlin has no command to read a file back. Other boards: none |
 | FR-H09 Console, macros | tested | dev `session` | `console_and_macros_are_guarded` | |
-| FR-H10 Machine settings, firmware | partial | dev `session::settings`, lib `machine_backups` | `settings_backup_and_restore` | GRBL settings against the simulator. Firmware upload is not implemented for any device |
+| FR-H10 Machine settings, firmware | partial | dev `session::settings`, lib `machine_backups` | `settings_backup_and_restore` | GRBL settings against the simulator; none for Marlin. Firmware upload is not implemented for any device |
 | FR-H11 Vendor workflows | unsupported | dev `adapters` | `registry_is_honest` | Needs authorised procedures. Test fire exists for G-code devices |
 | FR-I01 Command blocks | tested | dev `gcode::profile` | dev `gcode` | |
 | FR-I02 Variables | tested | dev `gcode::template` | `template_diagnostics_have_positions` | |
@@ -91,10 +91,10 @@ Short names: `doc` = taglio-document, `geo` = taglio-geometry, `plan` = taglio-p
 | FR-J03 Alignment | tested | cam `align` | cam; S5 | The interface uses four marks, which cannot show the accuracy |
 | FR-J04 Camera variants | tested | cam `align`, `stitch` | cam | |
 | FR-J05 Print and cut | tested | cam `print_and_cut`, plan | S5 | |
-| FR-K01 Rotary setup | implemented | prod `rotary`, app `panels` | prod | The A axis cannot be moved by any adapter |
-| FR-K02 Rotary output | partial | prod `rotary` | prod; S6 | Slices and wrapped view exist in the library; the machine is driven continuously |
-| FR-K03 Galvo correction | partial | prod `galvo`, `generators` | prod | Calculation and test pattern only: no galvo adapter. Vendor correction files are unsupported |
-| FR-K04 Galvo process | partial | prod `generators` | prod | Settings and pulse test pattern; no output to galvo controllers |
+| FR-K01 Rotary setup | implemented | prod `rotary`, app `panels` | prod; `lens_correction_and_rotary_view` | The A axis cannot be moved by any adapter |
+| FR-K02 Rotary output | tested | prod `rotary`, app `panels`, `preview` | prod; S6 | Continuous on X or Y, in steps on Z with cylinder correction; the panel shows the artwork on the object. Never tried on a real rotary |
+| FR-K03 Galvo correction | partial | prod `galvo`, app `galvo` | prod `a_corrected_plan_lands_where_it_was_designed`; `lens_correction_and_rotary_view` | Guided measurement; the correction is applied to every job of the device. Works for galvo heads that take G-code. Vendor correction files are unsupported |
+| FR-K04 Galvo process | partial | prod `generators`, dev `gcode` | prod; dev `gcode` | Pulse and delay settings reach heads that take G-code. No output to the proprietary galvo controllers |
 | FR-K05 Repeat marking | tested | prod `batch` | prod; S6 | No adapter reports controller inputs |
 | FR-K06 Feeder | tested | prod `feeder`, app `production` | prod (simulated feeder) | Moves an unused axis; vendor feeders unsupported |
 | FR-K07 Test generators | tested | prod `generators` | prod | |
@@ -102,11 +102,11 @@ Short names: `doc` = taglio-document, `geo` = taglio-geometry, `plan` = taglio-p
 | FR-L02 Preferences | tested | lib `prefs`, `bundles` | lib | |
 | FR-L03 Backups | tested | lib `prefs`, `machine_backups`, io `native` | lib; io | |
 | FR-L04 Hotkeys, layout | tested | lib `hotkeys`, app `panels` | lib; `layouts_contain_the_canvas_and_survive_saving` | |
-| FR-L05 Localisation | partial | lib `i18n`, `tools/strings.py` | lib; `tools/strings.py --check` | 32 catalogues. English and Italian cover all texts of the interface; some error messages of the libraries appear in English everywhere. The other languages cover menus and common words. No translation was reviewed by a native speaker. The layout is not mirrored for right-to-left languages |
+| FR-L05 Localisation | partial | lib `i18n`, app `messages`, `tools/strings.py` | lib; `tools/strings.py --check`; `the_window_is_mirrored_for_arabic` | 32 catalogues. English and Italian cover the interface and the common error messages; rare ones appear in English. The other languages cover menus and common words. No translation was reviewed by a native speaker. The window is mirrored for right-to-left languages, but the inside of panels is not, because the interface library cannot mirror its grids; a screen reader gets such texts in the order seen |
 | FR-L06 Beginner mode, accessibility | implemented | app `panels`, `theme` | `interface` (finds buttons by their accessible names) | Never tried with a screen reader |
 | FR-L07 Notes, checklist, help | tested | lib `checklist`, `updates`, app `settings` | lib | The build contains no update key, so update checks are off |
 | FR-L08 Support archive | tested | lib `support` | lib | |
-| FR-L09 External design integration | partial | lib `bridge` | lib | The bridge works; there is no finished CorelDRAW macro. [integration-bridge.md](integration-bridge.md) |
+| FR-L09 External design integration | partial | lib `bridge`, `plugins` | lib; `inkscape_extension`, `send_command` | Extension for Inkscape, tested with version 1.x on Windows. The macro for CorelDRAW was never run. [plugins](../plugins/README.md) |
 | FR-L10 Support links | implemented | app `settings` | | Help is built in; there are no links to other vendors |
 
 ## Scenarios

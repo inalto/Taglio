@@ -185,6 +185,8 @@ pub struct RotarySettings {
     pub taper_diameter: Option<f64>,
     /// Compensate the beam angle on the cylinder (galvo heads).
     pub cylinder_correction: bool,
+    /// Distance from the scan head to the top of the object, for `cylinder_correction`.
+    pub lens_height: Option<f64>,
     /// Rotate in slices of this many millimetres instead of continuously.
     pub slice: Option<f64>,
 }
@@ -200,6 +202,7 @@ impl Default for RotarySettings {
             mirror: false,
             taper_diameter: None,
             cylinder_correction: false,
+            lens_height: None,
             slice: None,
         }
     }

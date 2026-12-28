@@ -267,7 +267,11 @@ pub fn panel(a: &mut App, ui: &mut Ui) {
     s.view.rect = resp.rect;
     if s.fit {
         s.fit = false;
-        if let Some(b) = plan.travel_bounds.or(plan.bounds) {
+        if let Some(mut b) = plan.travel_bounds.or(plan.bounds) {
+            let k = unroll(a);
+            let z = plan.blocks.iter().map(|b| b.z * k);
+            b.y0 += z.clone().fold(0.0, f64::min);
+            b.y1 += z.fold(0.0, f64::max);
             s.view.frame(b);
         }
     }
@@ -287,7 +291,8 @@ pub fn panel(a: &mut App, ui: &mut Ui) {
     }
     let h = pv::at_time(&plan, s.time);
     if s.time < total {
-        painter.circle_filled(s.view.to_screen(h.position), 4.0, theme::DANGER);
+        let turned = plan.moves.get(h.index).and_then(|m| plan.blocks.get(m.block as usize)).map_or(0.0, |b| b.z * unroll(a));
+        painter.circle_filled(s.view.to_screen(Point::new(h.position.x, h.position.y + turned)), 4.0, theme::DANGER);
         if let Some(b) = plan.moves.get(h.index).and_then(|m| plan.blocks.get(m.block as usize)) {
             painter.text(
                 resp.rect.left_top() + vec2(8.0, 6.0),
@@ -324,6 +329,15 @@ pub fn panel(a: &mut App, ui: &mut Ui) {
     });
     a.preview = s;
 }
+/// Millimetres on the surface per unit of Z if Z turns the object, otherwise zero. The strips are
+/// marked one over the other in the middle of the lens; the preview shows them side by side.
+fn unroll(a: &App) -> f64 {
+    let r = &a.editor.project().rotary;
+    if !r.enabled || r.axis != taglio_document::Axis::Z {
+        return 0.0;
+    }
+    taglio_production::rotary::units_per_mm(r).map_or(0.0, |k| if r.mirror { -1.0 / k } else { 1.0 / k })
+}
 fn picture(a: &App, s: &mut PreviewState, plan: &ToolpathPlan, ui: &Ui) {
     let ppp = ui.ctx().pixels_per_point();
     let size =
@@ -353,16 +367,20 @@ fn picture(a: &App, s: &mut PreviewState, plan: &ToolpathPlan, ui: &Ui) {
         s.key = key;
     }
     let (v, o) = (s.view, s.view.rect.min);
-    let at = move |p: Point| {
-        let r = (v.to_screen(p) - o) * ppp;
-        (r.x, r.y)
+    let unroll = unroll(a);
+    let at = |i: usize| {
+        let d = plan.blocks.get(plan.moves[i].block as usize).map_or(0.0, |b| b.z * unroll);
+        move |p: Point| {
+            let r = (v.to_screen(Point::new(p.x, p.y + d)) - o) * ppp;
+            (r.x, r.y)
+        }
     };
     let style = Style { bg, travel: s.travel, shade: s.shade, dark };
     let begun = Instant::now();
     let Some(img) = &mut s.image else { return };
     let from = s.drawn;
     while s.drawn < h.index {
-        draw(img, plan, s.drawn, 1.0, &at, &style);
+        draw(img, plan, s.drawn, 1.0, &at(s.drawn), &style);
         s.drawn += 1;
         if s.drawn.is_multiple_of(256) && begun.elapsed() > Duration::from_millis(12) {
             ui.ctx().request_repaint();
@@ -371,7 +389,7 @@ fn picture(a: &App, s: &mut PreviewState, plan: &ToolpathPlan, ui: &Ui) {
     }
     // The unfinished move is drawn too and simply drawn over later.
     if s.drawn == h.index && h.index < plan.moves.len() && h.fraction > 0.0 {
-        draw(img, plan, h.index, h.fraction, &at, &style);
+        draw(img, plan, h.index, h.fraction, &at(h.index), &style);
     }
     if from != s.drawn || h.fraction > 0.0 || s.tex.is_none() || s.drawn == 0 {
         match &mut s.tex {

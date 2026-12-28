@@ -8,7 +8,6 @@ use crate::lex;
 use crate::transport::{ControllerFile, FileError, FileStore, Transport, TransportError};
 use serde::Serialize;
 use std::collections::{BTreeMap, VecDeque};
-use std::io::{Read, Write};
 use std::sync::atomic::{AtomicBool, Ordering};
 use std::sync::{Arc, Mutex, MutexGuard};
 use std::time::{Duration, Instant};
@@ -194,6 +193,10 @@ struct Core {
     idle_beam: Duration,
     files: BTreeMap<String, Vec<u8>>,
     running: Option<VecDeque<String>>,
+    /// Marlin: file being written, file chosen with M23, and bytes of the running one.
+    saving: Option<(String, Vec<u8>)>,
+    selected: Option<String>,
+    file_size: usize,
 }
 /// Clones share one simulated machine, so a test or the UI can look at it while a session uses it.
 #[derive(Clone)]
@@ -276,6 +279,9 @@ impl Simulator {
             idle_beam: Duration::ZERO,
             files: BTreeMap::new(),
             running: None,
+            saving: None,
+            selected: None,
+            file_size: 0,
             cfg,
         };
         Self(Arc::new(Mutex::new(core)))
@@ -329,6 +335,14 @@ impl Simulator {
     /// Total time with the beam on while standing still outside of a dwell.
     pub fn idle_beam_time(&self) -> Duration {
         self.core().idle_beam
+    }
+    /// Changes or removes a stored file, as if the card had been in another computer.
+    pub fn tamper(&self, name: &str, data: Option<Vec<u8>>) {
+        let mut c = self.core();
+        match data {
+            Some(d) => c.files.insert(name.into(), d),
+            None => c.files.remove(name),
+        };
     }
     pub fn set_faults(&self, f: FaultPlan) {
         self.core().faults = f;
@@ -502,7 +516,12 @@ impl Core {
                         let last = v[..v.len() - 1].rsplit(|b| *b == b'\n').next().unwrap_or(&[]);
                         if last == b"M410" {
                             self.halt();
-                            self.rx.clear();
+                            if self.running.is_some() || self.saving.is_some() {
+                                // Commands behind it still count.
+                                self.rx.truncate(self.rx.len() - 5);
+                            } else {
+                                self.rx.clear();
+                            }
                             self.modal.s = 0.0;
                             self.say("ok");
                         }
@@ -554,7 +573,11 @@ impl Core {
             if self.planner.len() >= self.cfg.planner_blocks {
                 return;
             }
-            if let Some(f) = &mut self.running {
+            let marlin = self.cfg.dialect == SimDialect::Marlin;
+            // Marlin takes commands from the line before those from the card.
+            if let Some(f) = &mut self.running
+                && !(marlin && self.rx.contains(&b'\n'))
+            {
                 match f.pop_front() {
                     Some(l) => {
                         let r = self.execute(&l);
@@ -564,6 +587,10 @@ impl Core {
                         } else if let Some(s) = &mut self.sync {
                             *s = s.replace("ok", "");
                         }
+                    }
+                    None if marlin => {
+                        self.running = None;
+                        self.say("Done printing file");
                     }
                     None if self.planner.is_empty() => {
                         self.running = None;
@@ -630,8 +657,18 @@ impl Core {
             self.expected_n = n.map(|n| n + 1);
             line = body.split_once(' ').map_or("", |x| x.1);
         }
+        if let Some((_, data)) = &mut self.saving
+            && !line.contains("M29")
+        {
+            data.extend_from_slice(line.as_bytes());
+            data.extend_from_slice(b"\r\n");
+            return Ok(());
+        }
         let t = lex::strip(line);
         if t.is_empty() {
+            return Ok(());
+        }
+        if self.cfg.dialect == SimDialect::Marlin && self.card(line.trim()) {
             return Ok(());
         }
         if t.starts_with('$') && self.cfg.dialect != SimDialect::Marlin {
@@ -645,6 +682,63 @@ impl Core {
         }
         let words = lex::words(&t).map_err(|e| if e == lex::LexError::BadNumber { 2u32 } else { 1 })?;
         self.gcode(&words, false)
+    }
+    /// Marlin's commands for the memory card.
+    fn card(&mut self, line: &str) -> bool {
+        let (c, name) = line.split_once(' ').unwrap_or((line, ""));
+        let name = name.trim().to_owned();
+        match c {
+            "M20" => {
+                self.say("Begin file list");
+                let l: Vec<_> = self.files.iter().map(|(n, d)| format!("{n} {}", d.len())).collect();
+                l.into_iter().for_each(|l| self.say(l));
+                self.say("End file list");
+            }
+            "M23" => match self.files.get(&name).map(Vec::len) {
+                Some(n) => {
+                    self.selected = Some(name.clone());
+                    self.say(format!("echo:Now fresh file: {name}"));
+                    self.say(format!("File opened: {name} Size: {n}"));
+                    self.say("File selected");
+                }
+                None => self.say(format!("echo:open failed, File: {name}.")),
+            },
+            "M24" => {
+                if let Some(d) = self.selected.as_ref().and_then(|n| self.files.get(n)) {
+                    self.file_size = d.len();
+                    self.running = Some(String::from_utf8_lossy(d).lines().map(str::to_owned).collect());
+                }
+            }
+            "M27" => match &self.running {
+                Some(r) => {
+                    let left: usize = r.iter().map(|l| l.len() + 2).sum();
+                    self.say(format!("SD printing byte {}/{}", self.file_size.saturating_sub(left), self.file_size));
+                }
+                None => self.say("Not SD printing"),
+            },
+            "M28" if name.len() <= 12 && !name.is_empty() => {
+                self.say(format!("Writing to file: {name}"));
+                self.saving = Some((name, vec![]));
+            }
+            "M28" => self.say(format!("echo:open failed, File: {name}.")),
+            "M29" => {
+                if let Some((n, d)) = self.saving.take() {
+                    self.files.insert(n, d);
+                    self.say("Done saving file.");
+                }
+            }
+            "M30" => {
+                let t = if self.files.remove(&name).is_some() { "File deleted:" } else { "Deletion failed, File: " };
+                self.say(format!("{t}{name}"));
+            }
+            "M524" => {
+                if self.running.take().is_some() {
+                    self.halt();
+                }
+            }
+            _ => return false,
+        }
+        true
     }
     fn dollar(&mut self, t: &str) -> Reply {
         let idle = self.planner.is_empty() && !self.held;
@@ -1105,7 +1199,12 @@ impl Transport for Simulator {
 const STORAGE: usize = 64 << 20;
 impl FileStore for Simulator {
     fn list(&mut self) -> Result<Vec<ControllerFile>, FileError> {
-        Ok(self.core().files.iter().map(|(n, d)| ControllerFile { name: n.clone(), size: d.len(), sha256: crate::hex_sha256(d) }).collect())
+        Ok(self
+            .core()
+            .files
+            .iter()
+            .map(|(n, d)| ControllerFile { name: n.clone(), size: Some(d.len()), sha256: Some(crate::hex_sha256(d)) })
+            .collect())
     }
     fn upload(&mut self, name: &str, data: &[u8]) -> Result<(), FileError> {
         let ok = !name.is_empty()
@@ -1144,6 +1243,9 @@ impl FileStore for Simulator {
             return Err(FileError::Busy);
         }
         c.files.remove(name).map(|_| ()).ok_or_else(|| FileError::NotFound(name.into()))
+    }
+    fn download(&mut self, name: &str) -> Result<Vec<u8>, FileError> {
+        self.core().files.get(name).cloned().ok_or_else(|| FileError::NotFound(name.into()))
     }
 }
 
@@ -1351,41 +1453,57 @@ pub fn serve(listener: std::net::TcpListener, sim: Simulator, stop: &AtomicBool)
             }
             Err(e) => return Err(e),
         };
-        s.set_nonblocking(false)?;
+        s.set_nonblocking(true)?;
         s.set_nodelay(true)?;
-        s.set_read_timeout(Some(Duration::from_millis(1)))?;
-        let mut sim = sim.clone();
-        let mut buf = [0u8; 1024];
-        if sim.open().is_err() {
-            continue;
-        }
-        while !stop.load(Ordering::SeqCst) {
-            match s.read(&mut buf) {
-                Ok(0) => break,
-                Ok(n) => {
-                    if sim.write(&buf[..n]).is_err() {
-                        break;
-                    }
-                }
-                Err(e) if matches!(e.kind(), std::io::ErrorKind::WouldBlock | std::io::ErrorKind::TimedOut) => {}
-                Err(_) => break,
-            }
-            let mut lost = false;
-            loop {
-                match sim.read_line(Duration::ZERO) {
-                    Ok(Some(l)) => lost |= s.write_all(format!("{l}\r\n").as_bytes()).is_err(),
-                    Ok(None) => break,
-                    Err(_) => {
-                        lost = true;
-                        break;
-                    }
-                }
-            }
-            if lost {
-                break;
-            }
-        }
-        sim.close();
+        attend(&mut s, sim.clone(), stop);
     }
     Ok(())
+}
+fn write_waiting(s: &mut impl std::io::Write, mut d: &[u8], stop: &AtomicBool) -> bool {
+    while !d.is_empty() && !stop.load(Ordering::SeqCst) {
+        match s.write(d) {
+            Ok(n) if n > 0 => d = &d[n..],
+            Err(e) if matches!(e.kind(), std::io::ErrorKind::WouldBlock | std::io::ErrorKind::TimedOut) => {
+                std::thread::sleep(Duration::from_millis(1));
+            }
+            _ => return false,
+        }
+    }
+    d.is_empty()
+}
+/// Lets the simulated machine answer on a stream whose reads return at once or soon, until the stream or `stop` ends it.
+pub fn attend(s: &mut (impl std::io::Read + std::io::Write), mut sim: Simulator, stop: &AtomicBool) {
+    let mut buf = [0u8; 1024];
+    if sim.open().is_err() {
+        return;
+    }
+    while !stop.load(Ordering::SeqCst) {
+        match s.read(&mut buf) {
+            Ok(0) => break,
+            Ok(n) => {
+                if sim.write(&buf[..n]).is_err() {
+                    break;
+                }
+            }
+            Err(e) if matches!(e.kind(), std::io::ErrorKind::WouldBlock | std::io::ErrorKind::TimedOut) => {
+                std::thread::sleep(Duration::from_millis(1));
+            }
+            Err(_) => break,
+        }
+        let mut lost = false;
+        loop {
+            match sim.read_line(Duration::ZERO) {
+                Ok(Some(l)) => lost |= !write_waiting(s, format!("{l}\r\n").as_bytes(), stop),
+                Ok(None) => break,
+                Err(_) => {
+                    lost = true;
+                    break;
+                }
+            }
+        }
+        if lost {
+            break;
+        }
+    }
+    sim.close();
 }

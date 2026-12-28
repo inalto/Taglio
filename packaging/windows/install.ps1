@@ -5,7 +5,7 @@ $ErrorActionPreference = 'Stop'
 $classes = 'HKCU:\Software\Classes'
 $uninstall = 'HKCU:\Software\Microsoft\Windows\CurrentVersion\Uninstall\Taglio'
 $link = Join-Path ([Environment]::GetFolderPath('Programs')) 'Taglio.lnk'
-$items = 'taglio.exe', 'taglio-sim.exe', 'taglio.ico', 'samples', 'docs', 'LICENSE-MIT', 'LICENSE-APACHE', 'CHANGELOG.md', 'install.ps1'
+$items = 'taglio.exe', 'taglio-sim.exe', 'taglio.ico', 'samples', 'docs', 'plugins', 'LICENSE-MIT', 'LICENSE-APACHE', 'CHANGELOG.md', 'install.ps1'
 
 $exe = Join-Path $Target 'taglio.exe'
 $running = Get-Process taglio -ErrorAction SilentlyContinue | Where-Object { $_.Path -eq $exe }

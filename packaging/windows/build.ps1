@@ -16,7 +16,7 @@ $out = Join-Path 'dist' $name
 if (Test-Path $out) { Remove-Item -Recurse -Force $out }
 New-Item -ItemType Directory -Force $out | Out-Null
 Copy-Item (Join-Path $bin 'taglio.exe'), (Join-Path $bin 'taglio-sim.exe'), 'LICENSE-MIT', 'LICENSE-APACHE', 'CHANGELOG.md', 'packaging\windows\install.cmd' $out
-Copy-Item -Recurse samples, docs $out
+Copy-Item -Recurse samples, docs, plugins $out
 (Get-Content 'packaging\windows\install.ps1' -Raw).Replace('@VERSION@', $version) | Set-Content -Encoding utf8 (Join-Path $out 'install.ps1')
 
 # An .ico file is a small header in front of a PNG picture.

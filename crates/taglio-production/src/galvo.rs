@@ -255,6 +255,14 @@ impl GalvoCorrection {
         }
         self.map(p).ok_or_else(out)
     }
+    /// Like [`Self::apply`] for moves without the beam: outside the measured field the correction of
+    /// its edge is used.
+    pub fn apply_near(&self, p: Point) -> Point {
+        let a = &self.area;
+        let q = Point::new(p.x.clamp(a.x0, a.x1), p.y.clamp(a.y0, a.y1));
+        let q = if self.covers(Rect::from_points(p, p)) { p } else { q };
+        self.map(q).map_or(p, |m| p + (m - q))
+    }
     /// Correct a whole path. Lines are divided into steps of at most `step` mm.
     pub fn apply_path(&self, p: &PathData, step: f64) -> Result<PathData> {
         if let Some(b) = p.bounds()

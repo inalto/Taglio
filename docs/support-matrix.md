@@ -19,7 +19,7 @@ Generated from the adapter registry. No adapter has been verified on hardware.
 | GRBL 1.1 (`grbl`) | sim | sim | sim | sim | - | sim | sim | sim | sim | sim | sim | sim | sim | - |
 | GRBL 1.1, constant power (`grbl-m3`) | sim | sim | sim | sim | - | sim | sim | sim | sim | sim | sim | sim | sim | - |
 | FluidNC / grblHAL (`fluidnc`) | exp | exp | exp | exp | - | exp | exp | exp | exp | exp | exp | exp | - | - |
-| Marlin 2.x (`marlin`) | sim | sim | sim | sim | - | sim | sim | sim | sim | sim | sim | exp | - | - |
+| Marlin 2.x (`marlin`) | sim | sim | sim | sim | sim | sim | sim | sim | sim | sim | sim | exp | - | - |
 | Smoothieware (`smoothieware`) | sim | sim | sim | sim | - | sim | sim | sim | sim | sim | sim | exp | - | - |
 | LinuxCNC (file export) (`linuxcnc`) | sim | sim | sim | - | - | - | - | - | - | - | - | - | - | - |
 | Custom G-code (`custom-gcode`) | exp | exp | exp | exp | - | exp | exp | exp | exp | exp | exp | exp | - | - |
@@ -31,7 +31,7 @@ Generated from the adapter registry. No adapter has been verified on hardware.
 - **GRBL 1.1**: Needs laser mode ($32=1). Power follows the speed (M4) where the operation asks for it.
 - **GRBL 1.1, constant power**: Needs laser mode ($32=1). Uses M3 only.
 - **FluidNC / grblHAL**: Uses the GRBL 1.1 command set that both projects document. Their extensions, settings and file systems are not used.
-- **Marlin 2.x**: Needs LASER_FEATURE with inline power, and EMERGENCY_PARSER for a fast stop. Pausing ends the queued moves first. After a stop the position has to be confirmed.
+- **Marlin 2.x**: Needs LASER_FEATURE with inline power, and EMERGENCY_PARSER for a fast stop. Pausing ends the queued moves first. After a stop the position has to be confirmed. Jobs can be stored on the memory card (SDSUPPORT); a job from the card can be stopped but not paused.
 - **Smoothieware**: The laser module uses S from 0 to 1 unless it is configured otherwise.
 - **LinuxCNC (file export)**: Writes an .ngc file. LinuxCNC runs it; this program does not control the machine.
 - **Custom G-code**: Uses the G-code profile named in the device options and expects `ok` after every line. Test a new profile in the simulator first.

@@ -21,6 +21,8 @@ struct Screen {
     nodes: Vec<(String, egui::Rect)>,
     textures: egui::TexturesDelta,
     last: Option<egui::FullOutput>,
+    /// The language belongs to the whole process.
+    _alone: std::sync::MutexGuard<'static, ()>,
     _dir: tempfile::TempDir,
 }
 impl Drop for Screen {
@@ -31,6 +33,8 @@ impl Drop for Screen {
 }
 impl Screen {
     fn new(language: &str) -> Self {
+        static ALONE: std::sync::Mutex<()> = std::sync::Mutex::new(());
+        let alone = ALONE.lock().unwrap_or_else(|e| e.into_inner());
         let dir = tempfile::tempdir().unwrap();
         let dirs = Dirs::rooted(dir.path().join("taglio"));
         let mut prefs = taglio_library::prefs::Preferences::default();
@@ -39,7 +43,7 @@ impl Screen {
         let ctx = egui::Context::default();
         ctx.enable_accesskit();
         let app = App::new(&ctx, dirs);
-        let mut s = Self { ctx, app, nodes: vec![], textures: Default::default(), last: None, _dir: dir };
+        let mut s = Self { ctx, app, nodes: vec![], textures: Default::default(), last: None, _alone: alone, _dir: dir };
         s.frames(3);
         s
     }
@@ -243,4 +247,46 @@ fn a_new_user_runs_a_job_on_the_simulator() {
     s.frames(3);
     s.picture("finished");
     assert!(!s.app.log.iter().any(|l| l.contains("Error")), "{:#?}", s.app.log);
+}
+#[test]
+fn the_window_is_mirrored_for_arabic() {
+    let mut s = Screen::new("ar");
+    s.app.dialog = None;
+    s.frames(3);
+    s.picture("arabic");
+    let place = |s: &Screen, key: &str| {
+        let english = if key == "menu-file" { "File" } else { "Edit" };
+        let t = taglio_app::i18n::tr(key, english).into_owned();
+        s.nodes.iter().find(|n| n.0 == t).unwrap_or_else(|| panic!("{t}")).1.center().x
+    };
+    assert!(place(&s, "menu-file") > place(&s, "menu-edit") && place(&s, "menu-edit") > SIZE.x / 2.0);
+    s.app.dialog = Some(Dialog::Settings(0));
+    s.frames(3);
+    s.picture("arabic-settings");
+    drop(s);
+    let s = Screen::new("en");
+    assert!(place(&s, "menu-file") < place(&s, "menu-edit"));
+}
+#[test]
+fn lens_correction_and_rotary_view() {
+    let mut s = Screen::new("it");
+    s.app.dialog = None;
+    s.app.open(sample("cup.taglio"));
+    s.until("the project", |a| a.jobs.is_empty() && !a.editor.project().shapes.is_empty());
+    panels::focus(&mut s.app, Tab::Rotary);
+    s.frames(3);
+    s.picture("rotary");
+    let d = taglio_device::adapters::new_profile("grbl").unwrap();
+    let id = d.id;
+    s.app.prefs.devices.push(d);
+    s.app.prefs.select_device(id).unwrap();
+    commands::run(&mut s.app, "galvo-field");
+    s.frames(3);
+    s.picture("lens");
+    s.click("Calcola");
+    s.picture("lens-result");
+    s.click("Apri il motivo come nuovo progetto");
+    s.frames(3);
+    assert!(s.app.editor.project().shapes.len() >= 9);
+    s.picture("lens-pattern");
 }

@@ -334,6 +334,10 @@ impl<'a> GcodeLines<'a> {
             Var::Pass => block.map_or(Value::Missing, |b| Value::Set((b.pass + 1).to_string())),
             Var::Frequency => block.and_then(|b| b.source.frequency_khz).map_or(Value::Missing, |x| num(x, 3)),
             Var::QPulse => block.and_then(|b| b.source.q_pulse_ns).map_or(Value::Missing, |x| num(x, 3)),
+            Var::OnDelay => block.and_then(|b| b.source.laser_on_delay_us).map_or(Value::Missing, |x| num(x, 3)),
+            Var::OffDelay => block.and_then(|b| b.source.laser_off_delay_us).map_or(Value::Missing, |x| num(x, 3)),
+            Var::EndDelay => block.and_then(|b| b.source.mark_end_delay_us).map_or(Value::Missing, |x| num(x, 3)),
+            Var::CornerDelay => block.and_then(|b| b.source.polygon_delay_us).map_or(Value::Missing, |x| num(x, 3)),
             Var::Operation => block.map_or(Value::Missing, |b| Value::Set(plain(&b.operation_name))),
             Var::LaserMode => c.laser_mode.map_or(Value::Missing, |m| Value::Set(m.into())),
             Var::ProbeX | Var::ProbeY | Var::ProbeZ => Value::Missing,
@@ -697,8 +701,19 @@ fn check(
             return bad("a laser source setting is not a positive number");
         }
         let s = &b.source;
-        if [s.laser_on_delay_us, s.laser_off_delay_us, s.mark_end_delay_us, s.polygon_delay_us].iter().any(|v| v.is_some()) {
-            return refuse("galvo timing", "G-code cannot express");
+        for (value, var) in [
+            (s.laser_on_delay_us, Var::OnDelay),
+            (s.laser_off_delay_us, Var::OffDelay),
+            (s.mark_end_delay_us, Var::EndDelay),
+            (s.polygon_delay_us, Var::CornerDelay),
+        ] {
+            let Some(value) = value else { continue };
+            if !(d.can(Capability::GalvoTiming) && used(var)) {
+                return refuse("galvo timing", "this device and G-code profile cannot set");
+            }
+            if !value.is_finite() {
+                return bad("a galvo delay is not a number");
+            }
         }
         let mut note = |t: String| {
             if !notes.contains(&t) {

@@ -12,6 +12,11 @@ not available, and [docs/milestones.md](docs/milestones.md) for how it was check
   before every start; simulator.
 - Import of SVG, DXF, PDF/AI, HPGL, G-code and pictures; export of SVG, DXF, PDF/AI and HPGL.
 - Camera calibration and alignment, print and cut, rotary, repeated jobs with serial numbers.
+- Shaping for Arabic, Indic and other joined scripts in texts, in both directions.
+- Rotary in steps on the Z axis with cylinder correction, and a view of the artwork on the object.
+- Guided correction of the lens field for galvo heads that take G-code; delays, frequency and pulse length in G-code profiles.
+- Jobs on the memory card of Marlin boards; sign-in for HTTP connections.
+- Extension for Inkscape; untested macro for CorelDRAW; `taglio --send FILE` for other programs.
 - English and Italian; 30 more languages for menus and common words. No translation was reviewed by a native speaker.
 
 Known limits: nothing was tried on a real machine or camera. Proprietary controllers and file formats are not supported.

@@ -8,6 +8,9 @@ use std::collections::{BTreeMap, VecDeque};
 use std::sync::atomic::{AtomicU64, Ordering};
 use taglio_document::device::{Capability, TransferMode};
 
+mod card;
+use card::Card;
+
 const QUEUE: usize = 1024;
 const AUDIT_LIMIT: usize = 20_000;
 const RESET: u8 = 0x18;
@@ -136,6 +139,14 @@ pub struct Engine {
     burst: Option<Vec<String>>,
     audit: Vec<AuditEntry>,
     last_progress: f64,
+    /// Work on the memory card of a Marlin board.
+    card: Option<Card>,
+    /// The controller may be running a program from its card. Outlives the connection.
+    card_job: bool,
+    /// Files this session wrote completely.
+    stored: BTreeMap<String, card::Stored>,
+    /// Progress reports in a row that said that nothing is running.
+    not_running: u32,
 }
 type Done = Result<(), SessionError>;
 
@@ -197,6 +208,10 @@ impl Engine {
             burst: None,
             audit: vec![],
             last_progress: 0.0,
+            card: None,
+            card_job: false,
+            stored: BTreeMap::new(),
+            not_running: 0,
         }
     }
     pub fn snapshot(&self) -> SessionSnapshot {
@@ -215,6 +230,7 @@ impl Engine {
             origin_shifted: self.origin_shifted,
             settings: self.settings.clone(),
             progress: self.job.as_ref().map(|j| j.progress.clone()),
+            transfer: self.card.as_ref().and_then(Card::transfer),
             taken: self.now(),
         }
     }
@@ -371,6 +387,9 @@ impl Engine {
                 self.queue("$$", Kind::Query)
             }
             RestoreSettings(target) => self.restore(target),
+            ListFiles | Upload { .. } | RunFile { .. } | DeleteFile(_) | DownloadFile(_) if self.opt.dialect == Dialect::Marlin => {
+                self.card_command(c)
+            }
             ListFiles => {
                 self.idle()?;
                 let l = self.files()?.list()?;
@@ -382,12 +401,12 @@ impl Engine {
                 self.check_job(&job)?;
                 self.files()?.upload(&name, &job.payload)?;
                 self.note(AuditKind::Job, format!("uploaded {name} ({})", job.sha256));
-                Ok(())
+                self.dispatch(ListFiles)
             }
             RunFile { name, job, token } => {
                 self.redeem(&job, &token)?;
                 let stored = self.files()?.list()?.into_iter().find(|f| f.name == name).ok_or_else(|| FileError::NotFound(name.clone()))?;
-                if stored.sha256 != job.sha256 {
+                if stored.sha256.as_ref() != Some(&job.sha256) {
                     return Err(SessionError::Job("the file on the controller is not this job; upload it again".into()));
                 }
                 self.files()?.run(&name)?;
@@ -399,6 +418,12 @@ impl Engine {
                 self.idle()?;
                 self.files()?.delete(&name)?;
                 self.note(AuditKind::Command, format!("deleted file {name}"));
+                self.dispatch(ListFiles)
+            }
+            DownloadFile(name) => {
+                self.idle()?;
+                let data = self.files()?.download(&name)?;
+                self.emit(Event::FileData { name, data });
                 Ok(())
             }
         }
@@ -491,6 +516,7 @@ impl Engine {
         self.position = None;
         self.jog = None;
         self.restoring = None;
+        self.card = None;
         self.set_activity(None);
         self.note(AuditKind::Connection, "connection closed");
     }
@@ -505,7 +531,9 @@ impl Engine {
     }
     /// The link broke, or it is no longer known what the controller did.
     fn lose(&mut self, reason: &str, link_broken: bool) {
-        let moving = self.job.is_some() || self.activity.is_some() || matches!(self.phase, Phase::Holding { .. } | Phase::Resetting { .. });
+        let moving = self.job.is_some()
+            || self.activity.is_some_and(|a| a != Activity::Files)
+            || matches!(self.phase, Phase::Holding { .. } | Phase::Resetting { .. });
         self.note(AuditKind::Error, reason);
         self.needs_reconcile |= moving;
         if !link_broken {
@@ -533,6 +561,7 @@ impl Engine {
             self.reconciling = false;
             self.jog = None;
             self.restoring = None;
+            self.card = None;
             self.set_activity(None);
         }
     }
@@ -545,7 +574,8 @@ impl Engine {
             self.transport.write_realtime(RESET)
         } else {
             self.position_lost = true;
-            let lines = self.render(Slot::Abort, &|_| Value::Missing).unwrap_or_else(|_| vec!["M5".into()]);
+            let mut lines = self.render(Slot::Abort, &|_| Value::Missing).unwrap_or_else(|_| vec!["M5".into()]);
+            lines.splice(0..0, self.card_abort());
             self.transport.write((lines.join("\n") + "\n").as_bytes())
         };
         if let Err(e) = r {
@@ -619,6 +649,10 @@ impl Engine {
             return Err(SessionError::WrongState(self.state));
         }
         self.need(Capability::PauseResume, "pausing")?;
+        if self.card_job {
+            // The laser state could not be restored reliably afterwards.
+            return Err(SessionError::Unsupported("pausing a job on the memory card; stop it instead"));
+        }
         if self.opt.dialect.realtime() {
             self.realtime(b'!')?;
         }
@@ -658,7 +692,7 @@ impl Engine {
     /// Stops everything. With `hold` the machine brakes first, which keeps its position.
     fn halt(&mut self, hold: bool, o: JobOutcome, next: State) {
         let since = self.now();
-        let moving = self.job.is_some() || self.activity.is_some();
+        let moving = self.job.is_some() || self.card_job || self.activity.is_some_and(|a| a != Activity::Files);
         self.finish_job(o);
         self.pending.clear();
         self.burst = None;
@@ -674,6 +708,7 @@ impl Engine {
         } else {
             let lost = self.position_lost;
             self.kill();
+            self.card = None;
             if self.opt.dialect.realtime() {
                 self.phase = Phase::Resetting { since, next };
             } else {
@@ -700,6 +735,9 @@ impl Engine {
         }
         if self.reconciling || self.activity.is_some() {
             return Err(SessionError::Busy(self.activity.unwrap_or(Activity::Console)));
+        }
+        if self.card_job {
+            return Err(SessionError::CardRunning);
         }
         match how {
             Reconcile::Home => {
@@ -1164,6 +1202,7 @@ impl Engine {
             }
         }
         self.feed_jog();
+        self.feed_card();
         self.fill()?;
         let mut wait = wait;
         for _ in 0..256 {
@@ -1243,7 +1282,9 @@ impl Engine {
                 }
                 _ => {
                     self.pending.pop_front();
-                    self.emit(Event::Sent(redact(&line.text)));
+                    if !matches!(self.card, Some(Card::Write(_))) {
+                        self.emit(Event::Sent(redact(&line.text)));
+                    }
                 }
             }
             self.inflight.push_back(line);
@@ -1274,7 +1315,11 @@ impl Engine {
             self.banner(l);
             return;
         }
-        if self.job.is_none() || !(low == "ok" || low.starts_with("ok ")) {
+        if self.card_line(l) {
+            return;
+        }
+        let quiet = self.job.is_some() || matches!(self.card, Some(Card::Write(_)));
+        if !quiet || !(low == "ok" || low.starts_with("ok ")) {
             self.emit(Event::Response(redact(l)));
         }
         if low == "ok" || low.starts_with("ok ") {
@@ -1329,6 +1374,7 @@ impl Engine {
             Phase::Resetting { .. } | Phase::Holding { .. } => {}
             _ if self.now() < self.deaf_until => {}
             _ => {
+                self.card_job = false;
                 self.position_lost = true;
                 self.needs_reconcile = true;
                 self.finish_job(JobOutcome::Failed("the controller restarted".into()));
@@ -1391,6 +1437,7 @@ impl Engine {
                     }
                 }
             }
+            _ if self.card.is_some() => self.card_acknowledged(),
             _ if line.text == "$$" => self.settings_read(),
             _ if line.text == "$#" => {
                 if let (Some(b), Some(u)) = (self.systems.get(&self.set.machine_system), self.systems.get(&self.set.user_system)) {
@@ -1618,6 +1665,9 @@ impl Engine {
     fn connected(&mut self, machine: &str) {
         self.phase = Phase::None;
         self.note(AuditKind::Connection, format!("connected, controller {}", self.controller));
+        if self.card_job {
+            self.warn("the job on the memory card may still be running; press Stop before anything else");
+        }
         if machine == "Alarm" {
             self.set_state(State::Alarm, "the controller is locked; home or unlock it");
         } else if self.needs_reconcile {
@@ -1735,7 +1785,16 @@ impl Engine {
     /// Without status reports, an acknowledged M400 or dwell proves that all motion has ended.
     fn finish_without_status(&mut self) {
         let working = self.job.is_some() || self.reconciling || self.activity.is_some_and(|a| a != Activity::Pointer);
-        let job_open = self.job.as_ref().is_some_and(|j| next_job_line(&j.payload, j.cursor).is_some());
+        if self.card.is_some() {
+            return;
+        }
+        let job_open = self
+            .job
+            .as_ref()
+            .is_some_and(|j| if j.progress.from_file { !j.file_end } else { next_job_line(&j.payload, j.cursor).is_some() });
+        if job_open && self.card_job {
+            return self.ask_card_progress();
+        }
         if !working || job_open || self.jog.is_some() || self.state == State::Paused {
             return;
         }

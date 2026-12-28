@@ -33,5 +33,6 @@ An adapter answers an operation that it does not support with an error that name
 - After a lost connection the controller may still execute the moves in its buffer. Taglio keeps the buffer short but cannot recall them.
 - When that buffer runs empty with the beam in constant-power mode (`M3`), many controllers leave the beam on while the head stands still. Taglio therefore uses `M4` (power follows speed, off at standstill) for every operation, images included, on devices that declare `Power follows speed`. On devices without it this hazard remains: use the emergency stop.
 - Without homing, the position on the screen is what the controller claims.
+- A job on the memory card of a Marlin board goes on without the computer. After a lost connection Taglio refuses everything but a stop. Restarting Taglio loses that knowledge: look at the machine.
 - Marlin has no feed hold. A pause waits for the moves already queued.
 - Nothing has been verified on hardware.

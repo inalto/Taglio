@@ -335,10 +335,10 @@ pub fn registry() -> Vec<Box<dyn Adapter>> {
         make(
             "marlin",
             "Marlin 2.x",
-            with(&[C::VariablePower]),
+            with(&[C::VariablePower, C::ControllerFiles]),
             &net,
-            levels(&[Encode, Raster, Arcs, Stream, Home, Jog, Frame, UserOrigin, PauseResume, TestFire], &[Pointer]),
-            "Needs LASER_FEATURE with inline power, and EMERGENCY_PARSER for a fast stop. Pausing ends the queued moves first. After a stop the position has to be confirmed.",
+            levels(&[Encode, Raster, Arcs, Stream, ControllerFiles, Home, Jog, Frame, UserOrigin, PauseResume, TestFire], &[Pointer]),
+            "Needs LASER_FEATURE with inline power, and EMERGENCY_PARSER for a fast stop. Pausing ends the queued moves first. After a stop the position has to be confirmed. Jobs can be stored on the memory card (SDSUPPORT); a job from the card can be stopped but not paused.",
             gcode::MARLIN,
             Some((Dialect::Marlin, SimDialect::Marlin)),
             |p| {

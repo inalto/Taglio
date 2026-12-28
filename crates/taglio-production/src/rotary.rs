@@ -48,9 +48,19 @@ pub fn validate(s: &RotarySettings, height: f64) -> Vec<Diagnostic> {
     );
     err(s.slice.is_some_and(|d| !ok(d)), "the slice width must be greater than zero", "Enter a width such as 1 mm or switch slicing off");
     err(
-        !matches!(s.axis, Axis::X | Axis::Y),
-        "toolpaths carry only X and Y, so the rotary must replace one of them",
-        "Choose X or Y as rotary axis and connect the rotary there",
+        s.axis == Axis::A,
+        "the A axis cannot be driven, because toolpaths carry only X, Y and Z",
+        "Choose X, Y or Z as rotary axis and connect the rotary there",
+    );
+    err(
+        s.axis == Axis::Z && s.slice.is_none(),
+        "a rotary on the Z axis turns in steps and needs a step width",
+        "Switch on turning in steps and enter a width such as 1 mm",
+    );
+    err(
+        s.axis == Axis::Z && s.cylinder_correction && !s.lens_height.is_some_and(ok),
+        "cylinder correction needs the distance from the scan head to the object",
+        "Measure from the scan head to the top of the object",
     );
     err(!height.is_finite() || height < 0.0, "the artwork size is not a number", "Check the artwork");
     if !v.is_empty() {
@@ -85,9 +95,10 @@ pub fn validate(s: &RotarySettings, height: f64) -> Vec<Diagnostic> {
 fn along_y(s: &RotarySettings) -> Result<bool> {
     match s.axis {
         Axis::X => Ok(false),
-        Axis::Y => Ok(true),
-        _ => Err(ProductionError::Unsupported(
-            "a rotary on the Z or A axis, because toolpaths carry only X and Y; connect it in place of X or Y".into(),
+        // Turned by Z between the steps, the artwork still runs around the object along Y.
+        Axis::Y | Axis::Z => Ok(true),
+        Axis::A => Err(ProductionError::Unsupported(
+            "a rotary on the A axis, because toolpaths carry only X, Y and Z; connect it as one of these".into(),
         )),
     }
 }
@@ -329,6 +340,9 @@ pub fn apply_to_plan(plan: &ToolpathPlan, s: &RotarySettings) -> Result<Toolpath
         return Ok(plan.clone());
     }
     let (k, y) = (check(s)?, along_y(s)?);
+    if s.axis == Axis::Z {
+        return Err(ProductionError::Unsupported("a continuously turning rotary on the Z axis; it turns in steps".into()));
+    }
     if s.cylinder_correction {
         return Err(ProductionError::Unsupported("cylinder correction together with a continuously turning rotary, where the beam always hits the top of the object; it applies to galvo heads that mark in slices".into()));
     }
@@ -453,6 +467,105 @@ pub fn slice_plan(plan: &ToolpathPlan, s: &RotarySettings, lens_height: Option<f
         refresh(&mut p);
         out.push(RotarySlice { index, center, rotary_position: center * k, plan: p });
     }
+    Ok(out)
+}
+
+/// Plan for a head that marks standing objects, with the rotary connected as Z: mark a strip, turn
+/// with the beam off, mark the next one. `lens` is the middle of the field in plan coordinates; what
+/// lies there in the design is marked without turning. The Z values of the result are rotary
+/// positions, and the machine turns back to the start at the end of the job.
+pub fn step_plan(plan: &ToolpathPlan, s: &RotarySettings, lens: Point) -> Result<ToolpathPlan> {
+    if s.axis != Axis::Z {
+        return Err(ProductionError::Unsupported("turning in steps on another axis than Z".into()));
+    }
+    let k = check(s)?;
+    if plan.relative {
+        return Err(ProductionError::Rejected(
+            "a rotary on the Z axis needs absolute coordinates, because the artwork must lie under the middle of the lens".into(),
+        ));
+    }
+    if plan.blocks.iter().any(|b| b.z != 0.0) {
+        return Err(ProductionError::Rejected("Z offsets cannot be used while the Z axis turns the object; set them to zero".into()));
+    }
+    let shift = lens.to_vec2();
+    let mut src = plan.clone();
+    src.start -= shift;
+    src.moves.iter_mut().for_each(|m| m.to -= shift);
+    refresh(&mut src);
+    // Only the turning direction is reversed; the head marks every strip as designed.
+    let sign = if s.mirror { -1.0 } else { 1.0 };
+    let slices = slice_plan(&src, &RotarySettings { mirror: false, ..s.clone() }, s.lens_height)?;
+    let speed = Builder::new(plan, Point::ZERO).rapid_speed;
+    let mut out: Option<ToolpathPlan> = None;
+    let (mut now, mut turned) = (0.0, 0.0f64);
+    for mut slice in slices {
+        // A micrometre or millidegree is finer than any rotary.
+        let z = (slice.center * k * sign * 1000.0).round() / 1000.0 + 0.0;
+        let p = &mut slice.plan;
+        p.start += shift;
+        p.moves.iter_mut().for_each(|m| m.to += shift);
+        p.blocks.iter_mut().for_each(|b| b.z = z);
+        let turn = (z - turned).abs() / speed;
+        turned = z;
+        let Some(o) = &mut out else {
+            now = turn + p.times.last().copied().unwrap_or(0.0);
+            p.times.iter_mut().for_each(|t| *t += turn);
+            p.stats.rapid_s += turn;
+            p.placement = plan.placement;
+            p.relative = false;
+            out = Some(slice.plan);
+            continue;
+        };
+        let base = o.blocks.len() as u32;
+        let from = o.moves.last().map_or(o.start, |m| m.to);
+        let gap = from.distance(p.start);
+        let secs = turn + gap / speed;
+        now += secs;
+        // Also marks the turn when the head itself need not move.
+        o.moves.push(Move { kind: MoveKind::Rapid, to: p.start, block: base, shape: None });
+        o.times.push(now);
+        o.moves.extend(p.moves.drain(..).map(|m| Move { block: m.block + base, ..m }));
+        o.times.extend(p.times.iter().map(|t| t + now));
+        now = o.times.last().copied().unwrap_or(now);
+        o.blocks.append(&mut p.blocks);
+        let (a, b) = (&mut o.stats, &p.stats);
+        a.rapid_mm += gap + b.rapid_mm;
+        a.rapid_s += secs + b.rapid_s;
+        a.cut_mm += b.cut_mm;
+        a.cut_s += b.cut_s;
+        a.engrave_mm += b.engrave_mm;
+        a.engrave_s += b.engrave_s;
+        a.dwell_s += b.dwell_s;
+    }
+    let mut out = out.unwrap_or_else(|| plan.clone());
+    refresh(&mut out);
+    Ok(out)
+}
+/// Correct the distortion of a galvo field in a finished plan. `to_field` leads from plan
+/// coordinates to those of the correction.
+pub fn correct_field(plan: &ToolpathPlan, c: &crate::galvo::GalvoCorrection, to_field: Affine) -> Result<ToolpathPlan> {
+    if plan.relative {
+        return Err(ProductionError::Rejected(
+            "the lens correction needs absolute coordinates, because it depends on the place in the field".into(),
+        ));
+    }
+    let back = to_field.inverse();
+    let place =
+        |p: Point, beam: bool| Ok::<_, ProductionError>(back * if beam { c.apply(to_field * p)? } else { c.apply_near(to_field * p) });
+    let mut b = Builder::new(plan, place(plan.start, false)?);
+    for p in pieces(plan) {
+        let len = p.from.distance(p.to);
+        let want = if p.beam() { (len / 1.0).ceil().max(1.0) as usize } else { 1 };
+        let cells = if let MoveKind::Raster { powers } = &p.kind { powers.len().max(1) } else { want };
+        let n = want.min(cells);
+        for i in 0..n {
+            let q = p.part((i * cells / n) as f64 / cells as f64, ((i + 1) * cells / n) as f64 / cells as f64);
+            let (surface, beam) = (q.from.distance(q.to), q.beam());
+            b.push(plan, Piece { from: place(q.from, beam)?, to: place(q.to, beam)?, ..q }, surface, (PLAIN, 1.0))?;
+        }
+    }
+    let mut out = b.finish(plan, plan.placement, vec![]);
+    refresh(&mut out);
     Ok(out)
 }
 
@@ -723,6 +836,8 @@ mod tests {
         for bad in [
             RotarySettings { axis: Axis::A, ..s.clone() },
             RotarySettings { object_diameter: 0.0, ..s.clone() },
+            RotarySettings { axis: Axis::Z, ..s.clone() },
+            RotarySettings { axis: Axis::Z, slice: Some(1.0), ..s.clone() },
             RotarySettings { cylinder_correction: true, ..s },
         ] {
             assert!(apply_to_plan(&square(), &bad).is_err());
@@ -809,6 +924,73 @@ mod tests {
         }));
         let sum = v.iter().map(|s| burn(&s.plan, 1.0)).fold((0.0, 0), |a, b| (a.0 + b.0, a.1 + b.1));
         assert!((sum.0 - a.0).abs() < 1e-6 && sum.1 == a.1);
+    }
+    #[test]
+    fn steps_on_z_put_everything_back_in_place() {
+        let s = RotarySettings { axis: Axis::Z, slice: Some(3.0), ..settings() };
+        let lens = Point::new(20.0, 25.0);
+        let src = square();
+        let o = step_plan(&src, &s, lens).unwrap();
+        assert!(!o.relative && o.plan_hash == o.compute_hash() && o.times.len() == o.moves.len() && o.times.is_sorted());
+        assert!((o.times.last().unwrap() - o.stats.total_s()).abs() < 1e-6);
+        let (mut len, mut area) = (0.0, None);
+        for (i, m) in o.moves.iter().enumerate().filter(|(_, m)| is_beam(&m.kind)) {
+            // Every strip lies in the middle of the lens; turning back gives the design again.
+            let back = o.blocks[m.block as usize].z / 2.0;
+            for p in [o.from(i), m.to] {
+                assert!((p.y - lens.y).abs() <= 1.5 + 1e-6);
+                let r = Rect::from_points(p, p) + Vec2::new(0.0, back);
+                area = Some(area.map_or(r, |a: Rect| a.union(r)));
+            }
+            len += o.from(i).distance(m.to);
+        }
+        assert!((len - src.stats.engrave_mm - burn(&src, 1.0).0).abs() < 1e-6);
+        let (a, b) = (area.unwrap(), src.bounds.unwrap());
+        assert!((a.y0 - b.y0).abs() < 1e-3 && (a.y1 - b.y1).abs() < 1e-3 && (a.x1 - b.x1).abs() < 1e-9, "{a:?}");
+        // Reversing turns the other way but does not mirror the strips.
+        let r = step_plan(&src, &RotarySettings { mirror: true, ..s.clone() }, lens).unwrap();
+        assert_eq!(r.moves, o.moves);
+        assert!(r.blocks.iter().zip(&o.blocks).all(|(a, b)| a.z == -b.z));
+        let mut lifted = src.clone();
+        lifted.blocks[0].z = 1.0;
+        assert!(step_plan(&lifted, &s, lens).is_err());
+        assert!(step_plan(&ToolpathPlan { relative: true, ..src.clone() }, &s, lens).is_err());
+        assert!(step_plan(&src, &RotarySettings { cylinder_correction: true, ..s.clone() }, lens).is_err());
+        let c = RotarySettings { cylinder_correction: true, lens_height: Some(150.0), ..s };
+        assert!(step_plan(&src, &c, lens).unwrap().bounds.unwrap().height() < o.bounds.unwrap().height());
+    }
+    #[test]
+    fn a_corrected_plan_lands_where_it_was_designed() {
+        use crate::galvo::{CorrectionKind, GalvoCorrection};
+        let bend = |p: Point| p + Vec2::new(-1e-6 * p.x * p.x * p.x, 8e-7 * p.y * p.x * p.x + 0.004 * p.y);
+        let nominal: Vec<Point> = (0..49).map(|i| Point::new((i % 7) as f64 * 15.0 - 45.0, (i / 7) as f64 * 15.0 - 45.0)).collect();
+        let measured: Vec<Point> = nominal.iter().map(|p| bend(*p)).collect();
+        let c = GalvoCorrection::fit(&nominal, &measured, CorrectionKind::Polynomial(3)).unwrap();
+        let to_field = Affine::translate((-50.0, -50.0));
+        let q = |x: f64, y: f64| Point::new(x, y);
+        let powers: Vec<Power> = (0..300).map(|i| i as Power * 10).collect();
+        let src = plan(
+            q(10., 10.),
+            vec![(MoveKind::Raster { powers: powers.clone() }, q(90., 10.)), (cut(500), q(90., 90.)), (MoveKind::Coast, q(140., 90.))],
+        );
+        let o = correct_field(&src, &c, to_field).unwrap();
+        let mut cells = vec![];
+        for (i, m) in o.moves.iter().enumerate() {
+            let land = to_field.inverse() * bend(to_field * m.to);
+            match &m.kind {
+                MoveKind::Raster { powers } => {
+                    cells.extend(powers.iter().copied());
+                    assert!((land.y - 10.0).abs() < 0.02, "{land:?}");
+                }
+                MoveKind::Cut { .. } => assert!((land.x - 90.0).abs() < 0.02 && o.from(i).distance(m.to) < 1.1, "{land:?}"),
+                _ => {}
+            }
+        }
+        assert_eq!(cells, powers);
+        assert!((o.times.last().unwrap() - src.times.last().unwrap()).abs() < 1.0);
+        let far = plan(q(10., 10.), vec![(cut(500), q(140., 10.))]);
+        assert!(correct_field(&far, &c, to_field).is_err());
+        assert!(correct_field(&ToolpathPlan { relative: true, ..src }, &c, to_field).is_err());
     }
     #[test]
     fn cylinder_projection() {

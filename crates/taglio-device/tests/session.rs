@@ -549,7 +549,7 @@ fn files_on_the_controller() {
     r.e.handle(up("a.gcode")).unwrap();
     r.e.handle(Command::ListFiles).unwrap();
     r.poll();
-    assert!(r.events.iter().any(|e| matches!(e, Event::Files(f) if f.len() == 1 && f[0].sha256 == job.sha256)));
+    assert!(r.events.iter().any(|e| matches!(e, Event::Files(f) if f.len() == 1 && f[0].sha256.as_ref() == Some(&job.sha256))));
     let t = r.token(&p, &job).unwrap();
     assert!(r.e.handle(Command::RunFile { name: "b".into(), job: Box::new(job.clone()), token: t }).is_err());
     let t = r.token(&p, &job).unwrap();
@@ -558,8 +558,120 @@ fn files_on_the_controller() {
     r.until(300, "end", |r| r.outcome().is_some());
     assert_eq!(r.outcome(), Some(&JobOutcome::Completed));
     trace_matches_plan(&r.sim.trace(), &p, 0.01).unwrap();
+    r.e.handle(Command::DownloadFile("a.gcode".into())).unwrap();
+    r.poll();
+    assert!(r.events.iter().any(|e| matches!(e, Event::FileData { data, .. } if *data == job.payload)));
     r.e.handle(Command::DeleteFile("a.gcode".into())).unwrap();
     assert!(r.e.handle(Command::DeleteFile("a.gcode".into())).is_err());
+}
+/// A connected Marlin board with the raster job on its card as JOB.GCO.
+fn with_card() -> (Rig, ToolpathPlan, ControllerJob) {
+    let mut r = Rig::new(device("marlin"), FaultPlan::default());
+    r.connect();
+    r.quiet();
+    let p = raster_plan(&r.device);
+    let job = r.encode(&p);
+    r.e.handle(Command::Upload { name: "job".into(), job: Box::new(job.clone()) }).unwrap();
+    r.until(600, "upload", |r| r.e.snapshot().activity.is_none());
+    (r, p, job)
+}
+fn run_card(r: &mut Rig, p: &ToolpathPlan, job: &ControllerJob) -> Result<(), SessionError> {
+    let t = r.token(p, job).unwrap();
+    r.e.handle(Command::RunFile { name: "JOB.GCO".into(), job: Box::new(job.clone()), token: t })
+}
+#[test]
+fn marlin_runs_a_job_from_the_card() {
+    let (mut r, p, job) = with_card();
+    assert!(r.sim.trace().is_empty(), "nothing may move while the file is written");
+    assert!(r.events.iter().any(|e| matches!(e, Event::Files(f) if f.len() == 1 && f[0].sha256.as_ref() == Some(&job.sha256))));
+    run_card(&mut r, &p, &job).unwrap();
+    r.state(State::Running);
+    assert!(r.e.handle(Command::Pause).is_err());
+    r.until(600, "end", |r| r.outcome().is_some());
+    assert_eq!(r.outcome(), Some(&JobOutcome::Completed));
+    assert!(!r.sim.is_moving() && !r.sim.beam_on());
+    trace_matches_plan(&r.sim.trace(), &p, 0.01).unwrap();
+    assert!(r.events.iter().any(|e| matches!(e, Event::Progress(p) if p.from_file && p.fraction > 0.1 && p.fraction < 0.95)));
+    r.e.handle(Command::DeleteFile("JOB.GCO".into())).unwrap();
+    r.until(60, "delete", |r| r.e.snapshot().activity.is_none());
+    assert!(matches!(r.events.iter().rev().find(|e| matches!(e, Event::Files(_))), Some(Event::Files(f)) if f.is_empty()));
+    assert!(run_card(&mut r, &p, &job).is_err());
+}
+#[test]
+fn a_card_job_stops_and_a_changed_file_never_starts() {
+    let (mut r, p, job) = with_card();
+    run_card(&mut r, &p, &job).unwrap();
+    r.until(60, "half", |r| r.sim.trace().len() > 300);
+    r.e.handle(Command::Stop).unwrap();
+    for _ in 0..50 {
+        r.poll();
+    }
+    assert_eq!((r.e.state(), r.outcome()), (State::Uncertain, Some(&JobOutcome::Stopped)));
+    let n = r.sim.trace().len();
+    r.sim.advance(Duration::from_secs(20));
+    assert!(!r.sim.beam_on() && !r.sim.is_moving() && r.sim.trace().len() == n);
+    r.e.handle(Command::Reconcile(Reconcile::OperatorConfirm)).unwrap();
+    r.state(State::Ready);
+    r.quiet();
+    r.sim.tamper("JOB.GCO", Some(b"M3 S255\r\n".to_vec()));
+    let trace = r.sim.trace().len();
+    run_card(&mut r, &p, &job).unwrap();
+    r.until(60, "refusal", |r| r.e.snapshot().activity.is_none());
+    for _ in 0..50 {
+        r.poll();
+    }
+    assert!(r.e.state() == State::Ready && r.sim.trace().len() == trace);
+}
+#[test]
+fn a_lost_connection_leaves_the_card_job_stoppable() {
+    let (mut r, p, job) = with_card();
+    run_card(&mut r, &p, &job).unwrap();
+    r.until(60, "some", |r| r.sim.trace().len() > 100);
+    r.sim.set_faults(FaultPlan { disconnect_after: Some(r.sim.lines_received() + 1), ..Default::default() });
+    r.state(State::Uncertain);
+    r.sim.set_faults(FaultPlan::default());
+    r.e.handle(Command::Connect).unwrap();
+    r.until(60, "connection", |r| r.e.is_open() && r.e.state() == State::Uncertain);
+    assert_eq!(r.e.handle(Command::Reconcile(Reconcile::OperatorConfirm)), Err(SessionError::CardRunning));
+    assert!(r.sim.is_moving());
+    r.e.handle(Command::Stop).unwrap();
+    for _ in 0..50 {
+        r.poll();
+    }
+    assert!(!r.sim.is_moving() && !r.sim.beam_on());
+    r.e.handle(Command::Reconcile(Reconcile::OperatorConfirm)).unwrap();
+    r.state(State::Ready);
+}
+#[test]
+fn nothing_is_executed_if_the_card_does_not_open() {
+    let mut r = Rig::new(device("marlin"), FaultPlan::default());
+    r.connect();
+    r.quiet();
+    let p = raster_plan(&r.device);
+    let job = r.encode(&p);
+    let up = |name: &str| Command::Upload { name: name.into(), job: Box::new(job.clone()) };
+    for bad in ["../x", "much-too-long", "a b", "x.txt", ""] {
+        assert!(matches!(r.e.handle(up(bad)), Err(SessionError::File(_))), "{bad}");
+    }
+    // The board refuses the command that opens the file.
+    r.sim.set_faults(FaultPlan { error_at: Some(r.sim.lines_received() + 2), ..Default::default() });
+    r.e.handle(up("job")).unwrap();
+    r.until(60, "refusal", |r| r.e.snapshot().activity.is_none());
+    for _ in 0..200 {
+        r.poll();
+    }
+    assert!(r.sim.trace().is_empty() && r.e.state() == State::Ready);
+    // Stopping while the file is written closes it and leaves the machine usable.
+    r.e.handle(up("job")).unwrap();
+    for _ in 0..200 {
+        r.poll();
+    }
+    assert!(r.e.snapshot().transfer.is_some_and(|t| t.0 == "JOB.GCO" && t.1 > 0.0 && t.1 < 1.0));
+    r.e.handle(Command::Stop).unwrap();
+    r.quiet();
+    assert_eq!(r.e.state(), State::Ready);
+    assert!(r.sim.trace().is_empty());
+    assert!(run_card(&mut r, &p, &job).is_err());
 }
 #[test]
 fn locked_controller_and_silent_device() {
@@ -674,6 +786,48 @@ fn tcp_session_against_the_server() {
     assert!(!sim.beam_on() && !sim.is_moving());
     stop.store(true, Ordering::SeqCst);
     server.join().unwrap().unwrap();
+}
+/// The real serial driver against a pseudo-terminal with the simulated machine at its other end.
+#[cfg(unix)]
+#[test]
+fn serial_session_over_a_pseudo_terminal() {
+    use serialport::SerialPort;
+    let (mut far, near) = serialport::TTYPort::pair().unwrap();
+    far.set_timeout(Duration::from_millis(1)).unwrap();
+    let mut d = grbl();
+    let port = near.name().unwrap();
+    d.connection = Connection::Serial { port, baud: 115_200, dtr: false, flow_control: false };
+    d.limits.rapid_speed = 2000.0;
+    // Kept open and not exclusive, so that the terminal survives until the session has opened it.
+    let mut near = near;
+    near.set_exclusive(false).unwrap();
+    let sim = Simulator::new_real_time(SimConfig::for_device(&d, SimDialect::Grbl), FaultPlan::default());
+    let stop = Arc::new(AtomicBool::new(false));
+    let machine = std::thread::spawn({
+        let (mut sim, stop) = (sim.clone(), stop.clone());
+        move || {
+            use taglio_device::transport::Transport;
+            sim.open().unwrap();
+            attend(&mut far, sim, &stop)
+        }
+    });
+    let set = ProfileSet::builtin();
+    let (s, rx) = session(&d, &set, SessionOptions { banner_wait: Duration::from_millis(100), ..Default::default() }).unwrap();
+    s.connect().unwrap();
+    wait(&s, State::Ready);
+    let moves = (0..20)
+        .flat_map(|i| {
+            [rapid(1.0, i as f64), mv(MoveKind::Raster { powers: (0..20).map(|c| (c * 500) as u16).collect() }, 41.0, i as f64, 0)]
+        })
+        .collect();
+    let p = plan(&d, moves, vec![block(2000.0, true)], false);
+    run(&s, &p, &d, encode(&p, &d, &set, &Default::default()).unwrap());
+    assert_eq!(finish(&rx), JobOutcome::Completed);
+    trace_matches_plan(&sim.trace(), &p, 0.01).unwrap();
+    assert!(sim.problems().is_empty());
+    drop(s);
+    stop.store(true, Ordering::SeqCst);
+    machine.join().unwrap();
 }
 #[test]
 fn registry_is_honest() {

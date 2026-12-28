@@ -1,8 +1,9 @@
 //! Byte transports to a controller. They know nothing about G-code.
 use serde::Serialize;
-use std::collections::VecDeque;
+use std::collections::{BTreeMap, VecDeque};
 use std::io::{ErrorKind, Read, Write};
 use std::net::{TcpStream, ToSocketAddrs, UdpSocket};
+use std::sync::Mutex;
 use std::time::{Duration, Instant};
 use taglio_document::device::Connection;
 
@@ -22,6 +23,10 @@ pub enum TransportError {
     Unsupported(String),
     #[error("the HTTP request failed: {0}")]
     Http(String),
+    #[error("the device asks for a user name and a password; enter them in the device settings")]
+    SignIn,
+    #[error("the address must not contain a password; enter it in its own field")]
+    Password,
     #[error("the address '{0}' is not valid")]
     Address(String),
 }
@@ -54,8 +59,10 @@ pub trait Transport: Send {
 #[derive(Debug, Clone, PartialEq, Eq, Serialize)]
 pub struct ControllerFile {
     pub name: String,
-    pub size: usize,
-    pub sha256: String,
+    /// Some controllers only tell the name.
+    pub size: Option<usize>,
+    /// Known if the controller calculates it, or if this session wrote the file.
+    pub sha256: Option<String>,
 }
 #[derive(Debug, Clone, PartialEq, Eq, thiserror::Error)]
 pub enum FileError {
@@ -67,6 +74,8 @@ pub enum FileError {
     Busy,
     #[error("the controller storage is full")]
     Full,
+    #[error("the controller cannot send stored files back")]
+    NoDownload,
     #[error(transparent)]
     Transport(#[from] TransportError),
 }
@@ -76,6 +85,9 @@ pub trait FileStore {
     /// Starts motion.
     fn run(&mut self, name: &str) -> std::result::Result<(), FileError>;
     fn delete(&mut self, name: &str) -> std::result::Result<(), FileError>;
+    fn download(&mut self, _name: &str) -> std::result::Result<Vec<u8>, FileError> {
+        Err(FileError::NoDownload)
+    }
 }
 
 const MAX_LINE: usize = 8192;
@@ -246,11 +258,44 @@ fn connect(host: &str, port: u16, timeout: Duration) -> Result<TcpStream> {
     }
     Err(TransportError::Open { target: format!("{host}:{port}"), reason: last })
 }
+/// Receives in a thread of its own. Reading with a short timeout is not an alternative: on Windows a
+/// receive that times out can fail with error 997 and leaves the socket in an undefined state.
+struct Receiving(std::sync::mpsc::Receiver<std::io::Result<Vec<u8>>>);
+impl Receiving {
+    fn start(mut s: TcpStream) -> std::io::Result<Self> {
+        let (tx, rx) = std::sync::mpsc::sync_channel(64);
+        std::thread::Builder::new().name("tcp-receive".into()).spawn(move || {
+            let mut b = [0; 2048];
+            loop {
+                let r = match s.read(&mut b) {
+                    Err(e) if e.kind() == ErrorKind::Interrupted => continue,
+                    r => r.map(|n| b[..n].to_vec()),
+                };
+                let last = r.as_ref().map_or(true, Vec::is_empty);
+                if tx.send(r).is_err() || last {
+                    return;
+                }
+            }
+        })?;
+        Ok(Self(rx))
+    }
+    fn read(&self, b: &mut [u8], timeout: Duration) -> std::io::Result<usize> {
+        use std::sync::mpsc::RecvTimeoutError::*;
+        match self.0.recv_timeout(timeout) {
+            Ok(r) => r.map(|d| {
+                b[..d.len()].copy_from_slice(&d);
+                d.len()
+            }),
+            Err(Timeout) => Err(ErrorKind::TimedOut.into()),
+            Err(Disconnected) => Ok(0),
+        }
+    }
+}
 pub struct Tcp {
     pub host: String,
     pub port: u16,
     pub connect_timeout: Duration,
-    stream: Option<TcpStream>,
+    stream: Option<(TcpStream, Receiving)>,
     buf: LineBuffer,
 }
 impl Tcp {
@@ -264,11 +309,16 @@ impl Transport for Tcp {
     }
     fn open(&mut self) -> Result<()> {
         self.close();
-        self.stream = Some(connect(&self.host, self.port, self.connect_timeout)?);
+        let s = connect(&self.host, self.port, self.connect_timeout)?;
+        let r = s.try_clone().and_then(Receiving::start).map_err(|e| TransportError::Disconnected(e.to_string()))?;
+        self.stream = Some((s, r));
         Ok(())
     }
     fn close(&mut self) {
-        self.stream = None;
+        if let Some((s, _)) = self.stream.take() {
+            // Ends the receiving thread.
+            let _ = s.shutdown(std::net::Shutdown::Both);
+        }
         self.buf.clear();
     }
     fn is_open(&self) -> bool {
@@ -280,12 +330,17 @@ impl Transport for Tcp {
         Ok(())
     }
     fn write(&mut self, data: &[u8]) -> Result<()> {
-        let s = self.stream.as_mut().ok_or(TransportError::NotOpen)?;
+        let (s, _) = self.stream.as_mut().ok_or(TransportError::NotOpen)?;
         s.write_all(data).map_err(|e| if waiting(&e) { TransportError::WriteTimeout } else { TransportError::Disconnected(e.to_string()) })
     }
     fn read_line(&mut self, timeout: Duration) -> Result<Option<String>> {
-        let s = self.stream.as_mut().ok_or(TransportError::NotOpen)?;
-        read_until(&mut self.buf, timeout, |b, t| s.set_read_timeout(Some(t)).and_then(|_| s.read(b)), true)
+        let (_, r) = self.stream.as_ref().ok_or(TransportError::NotOpen)?;
+        read_until(&mut self.buf, timeout, |b, t| r.read(b, t), true)
+    }
+}
+impl Drop for Tcp {
+    fn drop(&mut self) {
+        self.close();
     }
 }
 /// Every write is one datagram. UDP neither guarantees delivery nor order, so a lost packet shows up
@@ -311,7 +366,7 @@ impl Transport for Udp {
         self.close();
         let a = resolve(&self.host, self.port)?[0];
         let any = if a.is_ipv4() { "0.0.0.0" } else { "::" };
-        let s = UdpSocket::bind((any, self.local_port)).and_then(|s| s.connect(a).map(|_| s));
+        let s = UdpSocket::bind((any, self.local_port)).and_then(|s| s.connect(a).and_then(|_| s.set_nonblocking(true)).map(|_| s));
         self.socket = Some(s.map_err(|e| TransportError::Open { target: self.name(), reason: e.to_string() })?);
         Ok(())
     }
@@ -337,7 +392,19 @@ impl Transport for Udp {
     }
     fn read_line(&mut self, timeout: Duration) -> Result<Option<String>> {
         let s = self.socket.as_ref().ok_or(TransportError::NotOpen)?;
-        read_until(&mut self.buf, timeout, |b, t| s.set_read_timeout(Some(t)).and_then(|_| s.recv(b)), false)
+        read_until(
+            &mut self.buf,
+            timeout,
+            |b, _| {
+                // Short receive timeouts are unreliable on Windows, see `Receiving`.
+                s.recv(b).inspect_err(|e| {
+                    if waiting(e) {
+                        std::thread::sleep(MIN_WAIT);
+                    }
+                })
+            },
+            false,
+        )
     }
 }
 /// Minimal HTTP/1.1 client for boards that relay commands.
@@ -346,15 +413,30 @@ impl Transport for Udp {
 /// `Connection: close`; the lines of a 2xx response body become received lines; [`Http::get`] fetches a
 /// status page; bodies with `Content-Length`, chunked, or ended by closing; up to 4 MiB.
 ///
-/// Not supported: TLS, authentication, cookies, redirects, proxies, compression, web sockets. An empty
+/// `http://user@host` signs in with the Basic scheme and the password given to [`remember_password`].
+/// HTTP does not encrypt, so anyone in the same network can read that password.
+///
+/// Not supported: TLS, other ways to sign in, cookies, redirects, proxies, compression, web sockets. An empty
 /// response is not an acknowledgement: a board that does not answer with `ok` cannot be streamed to.
 pub struct Http {
+    url: String,
+    user: Option<String>,
     host: String,
     port: u16,
     path: String,
     pub timeout: Duration,
     open: bool,
     buf: LineBuffer,
+}
+static PASSWORDS: Mutex<BTreeMap<String, String>> = Mutex::new(BTreeMap::new());
+/// Keeps the password for an address until the program ends. It is never written anywhere.
+pub fn remember_password(url: &str, password: &str) {
+    let mut p = PASSWORDS.lock().unwrap_or_else(|e| e.into_inner());
+    if password.is_empty() {
+        p.remove(url)
+    } else {
+        p.insert(url.into(), password.into())
+    };
 }
 impl Http {
     pub fn new(url: &str) -> Result<Self> {
@@ -363,10 +445,18 @@ impl Http {
             return Err(TransportError::Unsupported("https".into()));
         }
         let rest = url.strip_prefix("http://").ok_or_else(bad)?;
-        if rest.contains(|c: char| c.is_whitespace() || c.is_control() || c == '@' || c == '#') {
+        if rest.contains(|c: char| c.is_whitespace() || c.is_control() || c == '#') {
             return Err(bad());
         }
         let (auth, path) = rest.find('/').map_or((rest, "/"), |i| rest.split_at(i));
+        let (user, auth) = auth.rsplit_once('@').map_or((None, auth), |(u, a)| (Some(u), a));
+        if user.is_some_and(|u| u.contains(':')) {
+            // The address is saved with the device; a password must not be.
+            return Err(TransportError::Password);
+        }
+        if user.is_some_and(str::is_empty) || path.contains('@') {
+            return Err(bad());
+        }
         let (host, port) = match auth.rsplit_once(':') {
             Some((h, p)) if !p.ends_with(']') => (h, p.parse().map_err(|_| bad())?),
             _ => (auth, 80),
@@ -375,6 +465,8 @@ impl Http {
             return Err(bad());
         }
         Ok(Self {
+            url: url.into(),
+            user: user.map(str::to_owned),
             host: host.trim_matches(['[', ']']).into(),
             port,
             path: path.into(),
@@ -396,8 +488,13 @@ impl Http {
         let end = Instant::now() + self.timeout;
         let mut s = connect(&self.host, self.port, self.timeout)?;
         let host = if self.host.contains(':') { format!("[{}]", self.host) } else { self.host.clone() };
+        let sign_in = self.user.as_ref().map_or(String::new(), |u| {
+            use base64::Engine;
+            let p = PASSWORDS.lock().unwrap_or_else(|e| e.into_inner()).get(&self.url).cloned().unwrap_or_default();
+            format!("Authorization: Basic {}\r\n", base64::engine::general_purpose::STANDARD.encode(format!("{u}:{p}")))
+        });
         let head = format!(
-            "{method} {path} HTTP/1.1\r\nHost: {host}:{}\r\nConnection: close\r\nContent-Type: text/plain\r\nContent-Length: {}\r\n\r\n",
+            "{method} {path} HTTP/1.1\r\nHost: {host}:{}\r\n{sign_in}Connection: close\r\nContent-Type: text/plain\r\nContent-Length: {}\r\n\r\n",
             self.port,
             body.len()
         );
@@ -436,6 +533,9 @@ fn parse_response(d: &[u8], eof: bool) -> Result<Option<Vec<u8>>> {
     let status = lines.next().unwrap_or_default();
     let code = status.strip_prefix("HTTP/1.").and_then(|s| s.split(' ').nth(1)).and_then(|c| c.parse::<u16>().ok());
     let Some(code) = code else { return err("this is not an HTTP server") };
+    if code == 401 {
+        return Err(TransportError::SignIn);
+    }
     if !(200..300).contains(&code) {
         return err(&format!("status {code}"));
     }
@@ -540,7 +640,8 @@ mod tests {
     fn http_urls() {
         assert!(Http::new("http://a:81/x").is_ok_and(|h| h.host == "a" && h.port == 81 && h.path == "/x"));
         assert!(matches!(Http::new("https://a"), Err(TransportError::Unsupported(_))));
-        assert!(Http::new("http://a b/").is_err() && Http::new("ftp://a").is_err() && Http::new("http://u:p@a/").is_err());
+        assert!(Http::new("http://a b/").is_err() && Http::new("ftp://a").is_err() && Http::new("http://@a/").is_err());
+        assert!(matches!(Http::new("http://u:p@a/"), Err(TransportError::Password)));
     }
     #[test]
     fn http_bodies() {
@@ -580,6 +681,31 @@ mod tests {
         assert_eq!(h.get("/status").unwrap(), "ok\n");
         let seen = t.join().unwrap();
         assert!(seen[0].starts_with("POST /cmd HTTP/1.1") && seen[1].starts_with("GET /status"));
+    }
+    #[test]
+    fn http_sign_in() {
+        let l = TcpListener::bind("127.0.0.1:0").unwrap();
+        let url = format!("http://me@127.0.0.1:{}/", l.local_addr().unwrap().port());
+        let t = std::thread::spawn(move || {
+            for s in l.incoming().take(2) {
+                let mut s = s.unwrap();
+                let (mut d, mut b) = (vec![], [0; 512]);
+                while !d.windows(4).any(|w| w == b"\r\n\r\n") {
+                    let n = s.read(&mut b).unwrap();
+                    d.extend_from_slice(&b[..n]);
+                }
+                // "me:open sesame"
+                let ok = String::from_utf8(d).unwrap().contains("Authorization: Basic bWU6b3BlbiBzZXNhbWU=\r\n");
+                let a = if ok { "200 OK\r\nContent-Length: 2\r\n\r\nok" } else { "401 No\r\nContent-Length: 0\r\n\r\n" };
+                s.write_all(format!("HTTP/1.1 {a}").as_bytes()).unwrap();
+            }
+        });
+        let h = Http::new(&url).unwrap();
+        assert_eq!(h.get("/"), Err(TransportError::SignIn));
+        remember_password(&url, "open sesame");
+        assert_eq!(h.get("/"), Ok("ok".into()));
+        assert!(!h.name().contains("me"));
+        t.join().unwrap();
     }
     #[test]
     fn udp_round_trip() {

@@ -302,6 +302,23 @@ fn frequency_is_sent_where_supported() {
     assert!(body(&j).contains("M117 F27.5"));
 }
 #[test]
+fn galvo_delays_need_the_capability_and_a_command() {
+    let mut d = device("grbl");
+    let mut g = GcodeProfile::new("scanner", Some(GRBL_DYNAMIC));
+    g.blocks.insert(Slot::LayerStart, "M117 A{laser_on_delay?} B{laser_off_delay?} C{mark_end_delay?}".into());
+    let mut b = block(10.0, true);
+    (b.source.laser_on_delay_us, b.source.laser_off_delay_us) = (Some(-20.0), Some(120.5));
+    let job = |d: &taglio_document::device::DeviceProfile, b: &Block| {
+        encode(&plan(d, vec![rapid(1.0, 1.0), cut(1000, 5.0, 5.0)], vec![b.clone()], false), d, &g)
+    };
+    assert!(matches!(job(&d, &b), Err(EncodeError::Unsupported { .. })));
+    d.capabilities.insert(Capability::GalvoTiming);
+    assert!(body(&job(&d, &b).unwrap()).contains("M117 A-20 B120.5\n"));
+    // The profile has no command for the corner delay, so it must not vanish silently.
+    b.source.polygon_delay_us = Some(5.0);
+    assert!(matches!(job(&d, &b), Err(EncodeError::Unsupported { .. })));
+}
+#[test]
 fn names_cannot_inject_commands() {
     let d = device("grbl");
     let mut g = GcodeProfile::new("named", Some(GRBL_DYNAMIC));

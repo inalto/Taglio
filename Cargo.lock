@@ -4303,6 +4303,7 @@ dependencies = [
  "taglio-raster",
  "taglio-text",
  "tempfile",
+ "unicode-bidi",
  "uuid",
 ]
 
@@ -4324,6 +4325,7 @@ dependencies = [
 name = "taglio-device"
 version = "0.1.0"
 dependencies = [
+ "base64",
  "chrono",
  "proptest",
  "serde",
@@ -4448,6 +4450,7 @@ dependencies = [
  "chrono",
  "csv",
  "fontdb",
+ "harfrust 0.16.2",
  "proptest",
  "rxing",
  "serde",
@@ -4457,6 +4460,7 @@ dependencies = [
  "tempfile",
  "thiserror 2.0.24",
  "ttf-parser",
+ "unicode-bidi",
 ]
 
 [[package]]

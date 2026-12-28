@@ -1,0 +1,18 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<inkscape-extension xmlns="http://www.inkscape.org/namespace/inkscape/extension">
+  <name>Send to Taglio</name>
+  <id>taglio.send</id>
+  <param name="text" type="description">Hands the drawing to Taglio, which must be running with "Accept files from other programs" switched on in its settings. If objects are selected, only those are sent. Nothing is cut or engraved by this.</param>
+  <param name="outline" type="bool" gui-text="Convert text to paths">true</param>
+  <param name="info" type="string" gui-text="Access data (empty: usual place)"></param>
+  <effect needs-live-preview="false">
+    <object-type>all</object-type>
+    <effects-menu>
+      <submenu name="Export"/>
+    </effects-menu>
+    <menu-tip>Send the drawing to Taglio</menu-tip>
+  </effect>
+  <script>
+    <command location="inx" interpreter="python">taglio_send.py</command>
+  </script>
+</inkscape-extension>

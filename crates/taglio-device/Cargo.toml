@@ -11,6 +11,7 @@ workspace = true
 taglio-geometry.workspace = true
 taglio-document.workspace = true
 serde.workspace = true
+base64 = "0.23.1"
 serde_json.workspace = true
 thiserror.workspace = true
 serialport = { version = "4.10.1", default-features = false }

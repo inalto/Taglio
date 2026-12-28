@@ -29,6 +29,7 @@ taglio-library = { path = "../taglio-library" }
 taglio-production = { path = "../taglio-production" }
 lyon_tessellation = "1"
 sys-locale = "0.3"
+unicode-bidi = "0.3.18"
 chrono.workspace = true
 serde.workspace = true
 serde_json.workspace = true

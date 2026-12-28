@@ -267,7 +267,7 @@ impl App {
     }
     // ----- messages
     pub fn toast(&mut self, level: Level, text: impl Into<String>) {
-        let text = text.into();
+        let text = crate::messages::localize(&text.into());
         self.log.push(format!("{} {level:?} {text}", chrono::Local::now().format("%H:%M:%S")));
         if self.log.len() > 2000 {
             self.log.drain(..500);
@@ -715,7 +715,27 @@ pub fn make_plan(
         progress,
     )
     .map_err(|e| e.to_string())?;
-    if p.rotary.enabled { taglio_production::rotary::apply_to_plan(&plan, &p.rotary).map_err(|e| e.to_string()) } else { Ok(plan) }
+    use taglio_production::rotary;
+    let turning = p.rotary.enabled;
+    let steps = p.rotary.axis == taglio_document::Axis::Z;
+    let correction = crate::galvo::active(dev)?;
+    if turning && !steps && correction.is_some() {
+        return Err("the lens correction cannot be used with a rotary in place of X or Y; switch one of them off".into());
+    }
+    let plan = match turning {
+        false => plan,
+        true if steps => {
+            if !dev.can(taglio_document::device::Capability::ZAxis) {
+                return Err("the rotary is set to the Z axis, but the device settings have no Z axis".into());
+            }
+            rotary::step_plan(&plan, &p.rotary, dev.machine_bounds().center()).map_err(|e| e.to_string())?
+        }
+        true => rotary::apply_to_plan(&plan, &p.rotary).map_err(|e| e.to_string())?,
+    };
+    match correction {
+        Some(c) => rotary::correct_field(&plan, &c, crate::galvo::to_field(dev)).map_err(|e| e.to_string()),
+        None => Ok(plan),
+    }
 }
 pub fn file_stem(p: Option<&Path>) -> String {
     p.and_then(|p| p.file_stem()).map_or_else(|| "taglio".into(), |s| s.to_string_lossy().into_owned())

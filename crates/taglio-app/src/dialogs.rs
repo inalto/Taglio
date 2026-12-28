@@ -67,6 +67,7 @@ pub enum Dialog {
     Trace(TraceState),
     ShapeMaker(Maker),
     Generator(Generator),
+    Galvo(crate::galvo::Setup),
     Devices,
     Settings(usize),
     Support(crate::settings::SupportDialog),
@@ -85,8 +86,16 @@ pub fn show_buttons(ui: &mut Ui, labels: &[(Text, bool)]) -> Option<usize> {
 pub fn show(a: &mut App) {
     let Some(mut d) = a.dialog.take() else { return };
     let ctx = a.ctx.clone();
-    let wide =
-        matches!(d, Dialog::Doc(_) | Dialog::Devices | Dialog::Settings(_) | Dialog::Generator(_) | Dialog::Trace(_) | Dialog::Support(_));
+    let wide = matches!(
+        d,
+        Dialog::Doc(_)
+            | Dialog::Devices
+            | Dialog::Settings(_)
+            | Dialog::Generator(_)
+            | Dialog::Galvo(_)
+            | Dialog::Trace(_)
+            | Dialog::Support(_)
+    );
     let r = egui::Modal::new(egui::Id::unique("dialog")).show(&ctx, |ui| {
         let max = ctx.content_rect().size() - egui::vec2(60.0, 80.0);
         ui.set_width(if wide { max.x.min(860.0) } else { max.x.min(460.0) });
@@ -106,13 +115,13 @@ fn heading(ui: &mut Ui, t: impl Into<String>) {
     ui.label(RichText::new(t).size(18.0).strong());
     ui.add_space(4.0);
 }
-/// Buttons right-aligned, the main one last. Returns the index pressed.
+/// Buttons at the end of the line, the main one last. Returns the index pressed.
 fn buttons(ui: &mut Ui, labels: &[(Text, bool)]) -> Option<usize> {
     let mut hit = None;
     ui.add_space(8.0);
     // One row, not the rest of the dialog.
     let row = egui::vec2(ui.available_width(), ui.spacing().interact_size.y);
-    ui.allocate_ui_with_layout(row, egui::Layout::right_to_left(egui::Align::Center), |ui| {
+    ui.allocate_ui_with_layout(row, crate::i18n::row_end(), |ui| {
         for (i, (l, on)) in labels.iter().enumerate().rev() {
             let main = i + 1 == labels.len() && labels.len() > 1;
             let b = if main {
@@ -215,9 +224,7 @@ fn body(d: &mut Dialog, a: &mut App, ui: &mut Ui) -> bool {
             ui.label(format!("{name}\n{}", tr("no-undo", "This cannot be undone.")));
             match buttons(ui, &[cancel(), (tr("delete", "Delete"), true)]) {
                 Some(1) => {
-                    if crate::machine::command(a, taglio_device::session::Command::DeleteFile(name.clone())) {
-                        crate::machine::command(a, taglio_device::session::Command::ListFiles);
-                    }
+                    crate::machine::command(a, taglio_device::session::Command::DeleteFile(name.clone()));
                     false
                 }
                 Some(_) => false,
@@ -276,6 +283,7 @@ fn body(d: &mut Dialog, a: &mut App, ui: &mut Ui) -> bool {
         Dialog::Trace(t) => trace(t, a, ui),
         Dialog::ShapeMaker(m) => maker(m, a, ui),
         Dialog::Generator(g) => generator(g, a, ui),
+        Dialog::Galvo(g) => crate::galvo::dialog(g, a, ui),
         Dialog::Devices => crate::settings::devices(a, ui),
         Dialog::Settings(tab) => crate::settings::settings(tab, a, ui),
         Dialog::Support(s) => crate::settings::support(s, a, ui),
@@ -1437,7 +1445,7 @@ fn maker(m: &mut Maker, a: &mut App, ui: &mut Ui) -> bool {
     match &r {
         Ok(v) => draw_paths(ui, 200.0, v.iter().map(|p| &p.1)),
         Err(e) => {
-            ui.colored_label(theme::DANGER, e.to_string());
+            ui.colored_label(theme::DANGER, crate::messages::localize(&e.to_string()));
         }
     }
     match buttons(ui, &[cancel(), (tr("insert", "Insert"), r.is_ok())]) {
@@ -1564,7 +1572,7 @@ fn generator(g: &mut Generator, a: &mut App, ui: &mut Ui) -> bool {
                 ui.label(&p.notes);
             }
             Err(e) => {
-                ui.colored_label(theme::DANGER, e.to_string());
+                ui.colored_label(theme::DANGER, crate::messages::localize(&e.to_string()));
             }
         }
     });

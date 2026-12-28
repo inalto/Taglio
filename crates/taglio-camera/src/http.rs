@@ -113,6 +113,8 @@ impl Conn {
             }
             Err(e) if e.kind() == std::io::ErrorKind::Interrupted => {}
             Err(e) if matches!(e.kind(), std::io::ErrorKind::WouldBlock | std::io::ErrorKind::TimedOut) => return Err(late),
+            // Windows sometimes reports a timeout this way.
+            Err(e) if cfg!(windows) && e.raw_os_error() == Some(997) => return Err(late),
             Err(e) => return Err(CameraError::Io(format!("the connection to the camera broke: {e}"))),
         }
         Ok(())

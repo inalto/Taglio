@@ -3,13 +3,15 @@ use crate::shx::{ShxError, ShxFont};
 use crate::variables::{self, Part, VariableError};
 use crate::{barcode, stroke};
 use fontdb::{Database, ID, Source};
+use harfrust::{BufferFlags, Direction, Feature, ShapeOptions, ShaperFont, unicode as uni};
 use std::collections::BTreeSet;
-use std::sync::Arc;
+use std::sync::{Arc, Mutex};
 use taglio_document::resolve::{OutlineProvider, VariableContext};
 use taglio_document::{BarcodeShape, HAlign, TextShape, VAlign};
 use taglio_geometry::boolean::{self, BoolOp};
 use taglio_geometry::{Affine, Contour, DEFAULT_TOLERANCE, PathData, Point, Segment, Vec2};
-use ttf_parser::{Face, GlyphId, OutlineBuilder, PlatformId, Tag, gpos};
+use ttf_parser::{Face, GlyphId, OutlineBuilder, PlatformId, Tag};
+use unicode_bidi::BidiInfo;
 
 #[derive(Debug, Clone, PartialEq, thiserror::Error)]
 pub enum TextError {
@@ -39,17 +41,21 @@ const SLANT_DEG: f64 = 12.0;
 /// Tried in this order when a font is missing, so that results do not depend on the load order.
 const PREFERRED: [&str; 7] = ["arial", "helvetica", "liberation sans", "dejavu sans", "noto sans", "segoe ui", "roboto"];
 
-/// A character ready to be placed: millimetres, baseline at zero, pen starting at zero.
+/// A character, or several that belong together, ready to be placed: millimetres, baseline at zero, pen
+/// starting at zero.
 struct Glyph {
     path: PathData,
     advance: f64,
+    /// Joined to its neighbours as in Arabic, so no space may come between them.
+    joined: bool,
     /// The font has nothing to draw for this character; `path` is a box.
     missing: bool,
 }
 trait Glyphs {
     fn glyph(&self, c: char) -> Result<Glyph>;
-    fn kern(&self, _a: char, _b: char) -> f64 {
-        0.0
+    /// The glyphs of a text without tabs or line breaks, from left to right. `spaced` text has no ligatures.
+    fn line(&self, text: &str, _spaced: bool) -> Result<Vec<Glyph>> {
+        text.chars().filter(|c| !ignorable(*c)).map(|c| self.glyph(c)).collect()
     }
     /// Distance between baselines and depth of descenders (negative), in millimetres.
     fn pitch(&self) -> f64;
@@ -64,7 +70,7 @@ fn ignorable(c: char) -> bool {
 /// Stand-in for a missing character: visible in the preview, unlike a gap.
 fn missing_box(height: f64) -> Glyph {
     let r = taglio_geometry::Rect::new(height * 0.1, 0.0, height * 0.6, height);
-    Glyph { path: PathData::rect(r, 0.0), advance: height * 0.7, missing: true }
+    Glyph { path: PathData::rect(r, 0.0), advance: height * 0.7, joined: false, missing: true }
 }
 
 struct StrokeGlyphs {
@@ -76,7 +82,7 @@ impl Glyphs for StrokeGlyphs {
         let c = if c == '\u{a0}' { ' ' } else { c };
         Ok(stroke::glyph(c).map_or_else(
             || missing_box(self.height),
-            |(p, a)| Glyph { path: p.transformed(Affine::scale(k)), advance: a * k, missing: false },
+            |(p, a)| Glyph { path: p.transformed(Affine::scale(k)), advance: a * k, joined: false, missing: false },
         ))
     }
     fn pitch(&self) -> f64 {
@@ -97,7 +103,7 @@ impl Glyphs for ShxGlyphs<'_> {
         let g = self.font.code_for(c).map(|n| self.font.glyph(n)).transpose()?.flatten();
         Ok(g.map_or_else(
             || missing_box(self.height),
-            |g| Glyph { path: g.path.transformed(Affine::scale(k)), advance: g.end.x * k, missing: false },
+            |g| Glyph { path: g.path.transformed(Affine::scale(k)), advance: g.end.x * k, joined: false, missing: false },
         ))
     }
     fn pitch(&self) -> f64 {
@@ -112,12 +118,7 @@ struct FaceGlyphs<'a> {
     face: Face<'a>,
     height: f64,
     k: f64,
-    kern: KernSource<'a>,
-}
-enum KernSource<'a> {
-    None,
-    Kern,
-    Gpos(Vec<gpos::PositioningSubtable<'a>>, Vec<usize>),
+    shaping: harfrust::Font,
 }
 #[derive(Default)]
 struct Pen {
@@ -211,97 +212,135 @@ fn even_odd(p: PathData, tol: f64) -> PathData {
 }
 
 impl<'a> FaceGlyphs<'a> {
-    fn new(data: &'a [u8], index: u32, height: f64, bold: bool) -> Option<Self> {
+    fn new(data: &'a [u8], index: u32, height: f64, bold: bool, mut shaping: harfrust::Font) -> Option<Self> {
         let mut face = Face::parse(data, index).ok()?;
         if bold {
             // Does nothing unless the font has a weight axis.
             let _ = face.set_variation(Tag::from_bytes(b"wght"), 700.0);
+            shaping = shaping.instance_builder().variations([("wght", 700.0)]).build();
         }
         // The measured height is preferred: the metric is wrong or absent in many free fonts.
         let measured = face.glyph_index('H').and_then(|g| face.glyph_bounding_box(g)).map(|b| b.y_max);
         let cap = measured.or(face.capital_height()).filter(|c| *c > 0).map_or(f64::from(face.units_per_em()) * 0.7, f64::from);
-        let kern = Self::kerning(&face);
-        Some(Self { face, height, k: height / cap, kern })
+        Some(Self { face, height, k: height / cap, shaping })
     }
-    fn kerning(face: &Face<'a>) -> KernSource<'a> {
-        let t = face.tables();
-        let kern = Tag::from_bytes(b"kern");
-        if let Some(g) = t.gpos {
-            // The Latin rules, or the default ones.
-            let script = [b"latn", b"DFLT"].iter().find_map(|s| g.scripts.find(Tag::from_bytes(s)));
-            let lang = script.and_then(|s| s.default_language.or_else(|| s.languages.into_iter().next()));
-            let mut lookups = BTreeSet::new();
-            for i in lang.iter().flat_map(|l| l.feature_indices) {
-                if let Some(f) = g.features.get(i).filter(|f| f.tag == kern) {
-                    lookups.extend(f.lookup_indices);
-                }
-            }
-            // `ends` marks where each lookup stops: only its first matching subtable applies.
-            let (mut subs, mut ends) = (vec![], vec![]);
-            for l in lookups.into_iter().filter_map(|i| g.lookups.get(i)) {
-                subs.extend(
-                    l.subtables.into_iter::<gpos::PositioningSubtable>().filter(|s| matches!(s, gpos::PositioningSubtable::Pair(_))),
-                );
-                ends.push(subs.len());
-            }
-            if !subs.is_empty() {
-                return KernSource::Gpos(subs, ends);
-            }
+    /// Outline in millimetres, or `None` if the font draws nothing.
+    fn outline(&self, id: u16) -> Option<PathData> {
+        let mut pen = Pen::default();
+        self.face.outline_glyph(GlyphId(id), &mut pen)?;
+        pen.finish();
+        let path = even_odd(PathData { contours: pen.out }, 0.001 / self.k);
+        (!path.contours.is_empty()).then(|| path.transformed(Affine::scale(self.k)))
+    }
+    /// Shape a run of one direction and script.
+    fn run(&self, font: &ShaperFont, line: &str, r: std::ops::Range<usize>, rtl: bool, features: &[Feature], out: &mut Vec<Glyph>) {
+        let mut b = harfrust::Buffer::new();
+        b.set_pre_context(&line[..r.start]);
+        b.set_post_context(&line[r.end..]);
+        let mut flags = BufferFlags::REMOVE_DEFAULT_IGNORABLES;
+        flags.set(BufferFlags::BEGINNING_OF_TEXT, r.start == 0);
+        flags.set(BufferFlags::END_OF_TEXT, r.end == line.len());
+        b.set_flags(flags);
+        for (i, c) in line[r.clone()].char_indices().filter(|(_, c)| !c.is_control()) {
+            b.push(c as u32, (r.start + i) as u32);
         }
-        if t.kern.is_some() { KernSource::Kern } else { KernSource::None }
-    }
-    fn pair(&self, a: GlyphId, b: GlyphId) -> f64 {
-        match &self.kern {
-            KernSource::None => 0.0,
-            KernSource::Kern => {
-                let subs = self.face.tables().kern.into_iter().flat_map(|k| k.subtables);
-                subs.filter(|s| s.horizontal && !s.variable && !s.has_cross_stream && !s.has_state_machine)
-                    .filter_map(|s| s.glyphs_kerning(a, b))
-                    .map(f64::from)
-                    .sum()
-            }
-            KernSource::Gpos(subs, ends) => {
-                let mut from = 0;
-                let mut sum = 0.0;
-                for &end in ends {
-                    sum += subs[from..end].iter().find_map(|s| pair_advance(s, a, b)).unwrap_or(0.0);
-                    from = end;
+        b.set_direction(if rtl { Direction::RightToLeft } else { Direction::LeftToRight });
+        b.guess_segment_properties();
+        if harfrust::shape(font, &mut b, ShapeOptions::new().features(features)).is_err() {
+            // Only possible with a font this library cannot read at all.
+            out.extend(line[r].chars().filter(|c| !ignorable(*c)).map(|_| missing_box(self.height)));
+            return;
+        }
+        let (infos, places) = (b.glyph_infos(), b.glyph_positions());
+        let mut starts: Vec<usize> = infos.iter().map(|g| g.cluster as usize).collect();
+        starts.sort_unstable();
+        starts.dedup();
+        let mut i = 0;
+        while i < infos.len() {
+            // Glyphs of one cluster, such as a letter and its marks, move together.
+            let cluster = infos[i].cluster as usize;
+            let end = starts.iter().copied().find(|s| *s > cluster).unwrap_or(r.end);
+            let text = &line[cluster..end];
+            let (mut x, mut y, mut path, mut missing) = (0.0, 0.0, PathData::default(), false);
+            while i < infos.len() && infos[i].cluster as usize == cluster {
+                let p = &places[i];
+                match u16::try_from(infos[i].glyph_id) {
+                    Ok(id) if id != 0 => {
+                        let at = Vec2::new((x + f64::from(p.x_offset)) * self.k, (y + f64::from(p.y_offset)) * self.k);
+                        if let Some(o) = self.outline(id) {
+                            path.contours.extend(o.transformed(Affine::translate(at)).contours);
+                        }
+                    }
+                    _ => missing = true,
                 }
-                sum
+                x += f64::from(p.x_advance);
+                y += f64::from(p.y_advance);
+                i += 1;
+            }
+            let visible = text.chars().any(|c| !c.is_whitespace() && !ignorable(c));
+            // Colour and bitmap fonts have glyphs without outlines.
+            if visible && (missing || path.contours.is_empty()) {
+                out.push(missing_box(self.height));
+            } else {
+                let joined = text.chars().any(is_joining);
+                out.push(Glyph { path, advance: x * self.k, joined, missing: false });
             }
         }
     }
 }
-fn pair_advance(s: &gpos::PositioningSubtable, a: GlyphId, b: GlyphId) -> Option<f64> {
-    let gpos::PositioningSubtable::Pair(p) = s else { return None };
-    let v = match p {
-        gpos::PairAdjustment::Format1 { coverage, sets } => sets.get(coverage.get(a)?)?.get(b)?.0,
-        gpos::PairAdjustment::Format2 { coverage, classes, matrix } => {
-            coverage.get(a)?;
-            matrix.get((classes.0.get(a), classes.1.get(b)))?.0
+/// Letters of scripts whose letters are connected in a word.
+fn is_joining(c: char) -> bool {
+    matches!(&uni::script(c as u32).tag().to_be_bytes(), b"Arab" | b"Syrc" | b"Mong" | b"Nkoo" | b"Adlm" | b"Rohg" | b"Mand" | b"Phag")
+        || matches!(&uni::script(c as u32).tag().to_be_bytes(), b"Deva" | b"Beng" | b"Guru")
+}
+/// Split where the script changes; signs and marks belong to the letters before them.
+fn by_script(text: &str, r: std::ops::Range<usize>) -> Vec<std::ops::Range<usize>> {
+    let mut out: Vec<std::ops::Range<usize>> = vec![];
+    let mut last = None;
+    for (i, c) in text[r.clone()].char_indices() {
+        let at = r.start + i;
+        let tag = uni::script(c as u32).tag().to_be_bytes();
+        let own = (!matches!(&tag, b"Zyyy" | b"Zinh" | b"Zzzz")).then_some(tag);
+        if out.is_empty() || own.is_some() && last.is_some() && own != last {
+            out.push(at..at);
         }
-    };
-    Some(v.x_advance.into())
+        last = own.or(last);
+        if let Some(o) = out.last_mut() {
+            o.end = at + c.len_utf8();
+        }
+    }
+    out
 }
 impl Glyphs for FaceGlyphs<'_> {
     fn glyph(&self, c: char) -> Result<Glyph> {
         let Some(id) = self.face.glyph_index(c).filter(|g| g.0 != 0) else { return Ok(missing_box(self.height)) };
         let advance = f64::from(self.face.glyph_hor_advance(id).unwrap_or(0)) * self.k;
-        let mut pen = Pen::default();
-        let drawn = self.face.outline_glyph(id, &mut pen).is_some();
-        pen.finish();
-        if (!drawn || pen.out.is_empty()) && !c.is_whitespace() {
-            // Colour and bitmap fonts have glyphs without outlines.
-            return Ok(missing_box(self.height));
+        match self.outline(id.0) {
+            Some(path) => Ok(Glyph { path, advance, joined: false, missing: false }),
+            None if c.is_whitespace() => Ok(Glyph { path: PathData::default(), advance, joined: false, missing: false }),
+            None => Ok(missing_box(self.height)),
         }
-        let path = even_odd(PathData { contours: pen.out }, 0.001 / self.k);
-        Ok(Glyph { path: path.transformed(Affine::scale(self.k)), advance, missing: false })
     }
-    fn kern(&self, a: char, b: char) -> f64 {
-        match (self.face.glyph_index(a), self.face.glyph_index(b)) {
-            (Some(a), Some(b)) => self.pair(a, b) * self.k,
-            _ => 0.0,
+    fn line(&self, text: &str, spaced: bool) -> Result<Vec<Glyph>> {
+        let font = ShaperFont::new(&self.shaping);
+        let off = |t: &[u8; 4]| Feature::new(harfrust::Tag::new(t), 0, ..);
+        let features = if spaced { vec![off(b"liga"), off(b"clig")] } else { vec![] };
+        let mut out = vec![];
+        let bidi = BidiInfo::new(text, None);
+        for p in &bidi.paragraphs {
+            let (levels, runs) = bidi.visual_runs(p, p.range.clone());
+            for r in runs {
+                let rtl = levels[r.start].is_rtl();
+                let mut parts = by_script(text, r);
+                if rtl {
+                    parts.reverse();
+                }
+                for part in parts {
+                    self.run(&font, text, part, rtl, &features, &mut out);
+                }
+            }
         }
+        Ok(out)
     }
     fn pitch(&self) -> f64 {
         let f = &self.face;
@@ -330,6 +369,8 @@ pub struct TextEngine {
     added: Vec<ID>,
     /// Sorted by lower-case file name without extension.
     shx: Vec<(String, String, ShxFont)>,
+    /// Fonts used last, prepared for shaping.
+    shaping: Mutex<Vec<(ID, harfrust::Font)>>,
 }
 impl Default for TextEngine {
     fn default() -> Self {
@@ -343,7 +384,7 @@ fn shx_key(name: &str) -> String {
 impl TextEngine {
     /// Only the built-in engraving font.
     pub fn empty() -> Self {
-        Self { db: Database::new(), added: vec![], shx: vec![] }
+        Self { db: Database::new(), added: vec![], shx: vec![], shaping: Mutex::default() }
     }
     /// The fonts installed on this computer. Takes a moment, so keep the result.
     pub fn system() -> Self {
@@ -459,6 +500,19 @@ impl TextEngine {
         notes.insert(0, format!("{why}; '{name}' is used instead"));
         Choice { font, slant, notes }
     }
+    fn shaping(&self, id: ID, data: &[u8], index: u32) -> Option<harfrust::Font> {
+        const KEPT: usize = 8;
+        let mut v = self.shaping.lock().unwrap_or_else(|e| e.into_inner());
+        let f = match v.iter().position(|f| f.0 == id) {
+            Some(i) => v.remove(i).1,
+            None => harfrust::Font::new(data.to_vec(), index)?,
+        };
+        v.push((id, f.clone()));
+        if v.len() > KEPT {
+            v.remove(0);
+        }
+        Some(f)
+    }
     fn with<T>(&self, t: &TextShape, font: &Font, f: impl FnOnce(&dyn Glyphs) -> Result<T>) -> Result<T> {
         match font {
             Font::Stroke => f(&StrokeGlyphs { height: t.height }),
@@ -472,7 +526,10 @@ impl TextEngine {
                     })
                 };
                 self.db
-                    .with_face_data(*id, |data, index| f(&FaceGlyphs::new(data, index, t.height, t.bold).ok_or_else(bad)?))
+                    .with_face_data(*id, |data, index| {
+                        let shaping = self.shaping(*id, data, index).ok_or_else(bad)?;
+                        f(&FaceGlyphs::new(data, index, t.height, t.bold, shaping).ok_or_else(bad)?)
+                    })
                     .ok_or_else(bad)?
             }
         }
@@ -544,10 +601,10 @@ impl TextEngine {
             }
             Err(e) => m.push(e.to_string()),
         }
-        if chars.iter().any(
+        if !matches!(c.font, Font::Face(_)) && chars.iter().any(
             |c| matches!(*c as u32, 0x590..=0x8FF | 0x900..=0xDFF | 0xE80..=0x109F | 0x1780..=0x17FF | 0xFB1D..=0xFDFF | 0xFE70..=0xFEFE),
         ) {
-            m.push("This script needs right-to-left order or joined letters, which are not supported; convert the text to a path in another program".into());
+            m.push("This script needs right-to-left order or joined letters, which need a TrueType or OpenType font; choose one that contains the script".into());
         }
         if t.weld && !matches!(c.font, Font::Face(_)) {
             m.push("Weld has no effect on single-line fonts".into());
@@ -601,27 +658,31 @@ fn arrange(t: &TextShape, text: &str, font: &dyn Glyphs, slant: bool) -> Result<
     };
     let mut all: Vec<Placed> = vec![];
     for (i, line) in text.split('\n').enumerate() {
-        let (mut x, mut prev, from) = (0.0, None, all.len());
+        let (mut x, from) = (0.0, all.len());
         let y = up - pitch * i as f64;
-        for c in line.chars() {
-            if c == '\t' {
+        // Parts between tabs follow the direction of the whole line.
+        let mut parts: Vec<&str> = line.split('\t').collect();
+        if parts.len() > 1 && BidiInfo::new(line, None).paragraphs.first().is_some_and(|p| p.level.is_rtl()) {
+            parts.reverse();
+        }
+        for (n, part) in parts.into_iter().enumerate() {
+            if n > 0 {
                 x += 4.0 * font.glyph(' ')?.advance;
-                prev = None;
-                continue;
             }
-            if ignorable(c) {
-                continue;
+            let mut prev: Option<bool> = None;
+            for mut g in font.line(part, gap != 0.0)? {
+                if let Some(joined) = prev
+                    && !(joined && g.joined)
+                {
+                    x += gap;
+                }
+                if slant {
+                    g.path.transform(skew);
+                }
+                all.push(Placed { x, y, advance: g.advance, path: g.path });
+                x += g.advance;
+                prev = Some(g.joined);
             }
-            let mut g = font.glyph(c)?;
-            if let Some(p) = prev {
-                x += gap + font.kern(p, c);
-            }
-            if slant {
-                g.path.transform(skew);
-            }
-            all.push(Placed { x, y, advance: g.advance, path: g.path });
-            x += g.advance;
-            prev = Some(c);
         }
         let shift = match t.h_align {
             HAlign::Left => 0.0,

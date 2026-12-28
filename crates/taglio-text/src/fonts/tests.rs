@@ -435,3 +435,75 @@ proptest! {
         }
     }
 }
+
+/// Signature of an outline that ignores where it stands.
+fn shape_of(e: &TextEngine, font: &str, text: &str) -> (usize, usize, f64) {
+    let t = TextShape { font: font.into(), ..stroke("") };
+    let p = e.layout(&t, text).unwrap();
+    (p.contours.len(), p.contours.iter().map(|c| c.nodes.len()).sum(), p.bounds().map_or(0.0, |b| b.width()))
+}
+/// First installed family that has outlines for all of `text`.
+fn family_with(e: &TextEngine, names: &[&str], text: &str) -> Option<String> {
+    names.iter().map(|n| n.to_string()).chain(e.families()).find(|f| {
+        f != stroke::FAMILY
+            && e.families().contains(f)
+            && e.diagnose(&TextShape { font: f.clone(), ..stroke(text) }).is_empty()
+            && !e.layout(&TextShape { font: f.clone(), ..stroke("") }, text).unwrap().contours.is_empty()
+    })
+}
+#[test]
+fn arabic_letters_join_and_run_from_the_right() {
+    let e = TextEngine::system();
+    let word = "سلام";
+    let Some(f) = family_with(&e, &["Arial", "Segoe UI", "Tahoma", "Geeza Pro", "Noto Sans Arabic", "DejaVu Sans"], word) else {
+        eprintln!("skipped: no Arabic font on this computer");
+        return;
+    };
+    // Joined forms are narrower than isolated letters, which a joiner blocker between them forces.
+    let apart = shape_of(&e, &f, "س\u{200c}ل\u{200c}ا\u{200c}م");
+    assert!(shape_of(&e, &f, word).2 < apart.2 * 0.95, "{f}");
+    // The first letter stands on the right: writing only it and a space in front keeps the picture at the right end.
+    let t = |s: &str| e.layout(&TextShape { font: f.clone(), ..stroke("") }, s).unwrap().bounds().unwrap();
+    assert!(t("م ا").x1 > t("م").width() * 1.5);
+    // Letter spacing must not tear the word apart.
+    let spaced = e.layout(&TextShape { font: f.clone(), letter_spacing: 100.0, ..stroke("") }, word).unwrap().bounds().unwrap();
+    assert!((spaced.width() - t(word).width()).abs() < 1e-6);
+}
+#[test]
+fn mixed_directions_are_ordered_like_unicode_says() {
+    let e = TextEngine::system();
+    let Some(f) = family_with(&e, &["Arial", "Segoe UI", "Tahoma", "Arial Hebrew", "DejaVu Sans"], "שלוםAB") else {
+        eprintln!("skipped: no Hebrew font on this computer");
+        return;
+    };
+    let t = |s: &str| e.layout(&TextShape { font: f.clone(), ..stroke("") }, s).unwrap();
+    // The letters are stored in reading order but drawn from the right; overriding the direction gives the mirror order.
+    let (a, b) = (t("אב"), t("\u{202d}בא\u{202c}"));
+    assert_eq!(a.contours.len(), b.contours.len());
+    let (p, q) = (a.bounds().unwrap(), b.bounds().unwrap());
+    assert!((p.width() - q.width()).abs() < 1e-6 && (p.x0 - q.x0).abs() < 1e-6);
+    // Latin letters inside keep their own direction.
+    let mixed = t("אAB");
+    let latin = t("AB");
+    let first = |p: &PathData| p.contours[0].nodes.len();
+    assert_eq!(first(&mixed), first(&latin));
+}
+#[test]
+fn indic_vowels_are_reordered() {
+    let e = TextEngine::system();
+    let Some(f) = family_with(&e, &["Nirmala UI", "Mangal", "Kohinoor Devanagari", "Noto Sans Devanagari", "Lohit Devanagari"], "कि")
+    else {
+        eprintln!("skipped: no Devanagari font on this computer");
+        return;
+    };
+    let t = |s: &str| e.layout(&TextShape { font: f.clone(), ..stroke("") }, s).unwrap();
+    // The sign for i is written before the consonant although it follows in the text.
+    let (ka, ki) = (t("क").bounds().unwrap(), t("कि").bounds().unwrap());
+    assert!(ki.width() > ka.width());
+    // A conjunct is one shape, not two letters with a visible stroke below.
+    assert!(t("क्ष").bounds().unwrap().width() < t("कष").bounds().unwrap().width());
+}
+#[test]
+fn right_to_left_needs_a_real_font() {
+    assert!(engine(false, false).diagnose(&stroke("שלום")).iter().any(|m| m.contains("TrueType")));
+}

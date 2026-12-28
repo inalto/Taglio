@@ -220,6 +220,7 @@ pub static ALL: &[Cmd] = cmds! {
     "frame-hull", "Frame with rubber band", "", [], true, crate::machine::why_not_ready, |a| crate::machine::frame(a, true);
     "home", "Home", "home", [], false, crate::machine::why_not_home, |a| { crate::machine::command(a, taglio_device::session::Command::Home); };
     "devices", "Devices…", "laser", [], false, ok, |a| a.dialog = Some(Dialog::Devices);
+    "galvo-field", "Correct the lens field…", "", [], true, crate::galvo::why_not, crate::galvo::open;
     "settings", "Settings…", "settings", ["Mod+Comma"], false, ok, |a| a.dialog = Some(Dialog::Settings(0));
     "notes", "Notes and checklist…", "", ["Mod+Shift+K"], false, ok, |a| a.dialog = Some(Dialog::Notes);
     "help", "User guide", "", ["F1"], false, ok, crate::settings::open_help;
@@ -451,7 +452,7 @@ pub fn menu_bar(a: &mut App, ui: &mut Ui) {
         (
             "menu-laser",
             "Laser",
-            &["preview", "-", "job-start", "job-pause", "job-stop", "-", "frame", "frame-hull", "home", "-", "devices"],
+            &["preview", "-", "job-start", "job-pause", "job-stop", "-", "frame", "frame-hull", "home", "-", "devices", "galvo-field"],
         ),
         (
             "menu-view",
@@ -462,138 +463,144 @@ pub fn menu_bar(a: &mut App, ui: &mut Ui) {
         ("", "", &[]),
     ];
     egui::MenuBar::new().ui(ui, |ui| {
-        ui.menu_button(tr("menu-file", "File"), |ui| {
-            items(a, ui, &["new", "new-window", "open"]);
-            ui.menu_button(tr("menu-recent", "Open recent"), |ui| {
-                let files: Vec<_> = a.prefs.recent.files().iter().map(|f| f.path.clone()).collect();
-                if files.is_empty() {
-                    ui.weak(tr("recent-none", "No recent projects"));
-                }
-                for f in files {
-                    let there = f.exists();
-                    let r = ui
-                        .add_enabled(there, egui::Button::new(f.file_name().unwrap_or_default().to_string_lossy()))
-                        .on_hover_text(f.display().to_string());
-                    if r.on_disabled_hover_text(tr("recent-missing", "The file is no longer there")).clicked() {
-                        ui.close();
-                        a.guard(After::Open(f));
+        ui.with_layout(crate::i18n::row(), |ui| {
+            ui.menu_button(tr("menu-file", "File"), |ui| {
+                items(a, ui, &["new", "new-window", "open"]);
+                ui.menu_button(tr("menu-recent", "Open recent"), |ui| {
+                    let files: Vec<_> = a.prefs.recent.files().iter().map(|f| f.path.clone()).collect();
+                    if files.is_empty() {
+                        ui.weak(tr("recent-none", "No recent projects"));
                     }
-                }
-                if ui.button(tr("recent-clear", "Clear list")).clicked() {
-                    a.prefs.recent.clear();
-                }
+                    for f in files {
+                        let there = f.exists();
+                        let r = ui
+                            .add_enabled(there, egui::Button::new(f.file_name().unwrap_or_default().to_string_lossy()))
+                            .on_hover_text(f.display().to_string());
+                        if r.on_disabled_hover_text(tr("recent-missing", "The file is no longer there")).clicked() {
+                            ui.close();
+                            a.guard(After::Open(f));
+                        }
+                    }
+                    if ui.button(tr("recent-clear", "Clear list")).clicked() {
+                        a.prefs.recent.clear();
+                    }
+                });
+                items(
+                    a,
+                    ui,
+                    &[
+                        "-",
+                        "save",
+                        "save-as",
+                        "-",
+                        "import",
+                        "export",
+                        "export-image",
+                        "export-gcode",
+                        "-",
+                        "print",
+                        "backups",
+                        "settings",
+                        "-",
+                        "quit",
+                    ],
+                );
             });
-            items(
-                a,
-                ui,
-                &[
-                    "-",
-                    "save",
-                    "save-as",
-                    "-",
-                    "import",
-                    "export",
-                    "export-image",
-                    "export-gcode",
-                    "-",
-                    "print",
-                    "backups",
-                    "settings",
-                    "-",
-                    "quit",
-                ],
-            );
-        });
-        for (key, en, list) in menus.into_iter().filter(|m| !m.0.is_empty()) {
-            ui.menu_button(tr(key, en), |ui| {
-                egui::ScrollArea::vertical().max_height(ui.ctx().content_rect().height() - 60.0).show(ui, |ui| {
-                    items(a, ui, list);
-                    if key == "menu-arrange" {
-                        ui.menu_button(tr("menu-align", "Align"), |ui| {
-                            items(a, ui, &["align-left", "align-right", "align-top", "align-bottom", "align-h", "align-v", "align-center"])
-                        });
-                        ui.menu_button(tr("menu-page", "Move to page"), |ui| {
-                            items(
-                                a,
-                                ui,
-                                &[
-                                    "page-center",
-                                    "page-bl",
-                                    "page-br",
-                                    "page-tl",
-                                    "page-tr",
-                                    "-",
-                                    "dock-left",
-                                    "dock-right",
-                                    "dock-up",
-                                    "dock-down",
-                                ],
-                            )
-                        });
-                        if !a.prefs.general.beginner_mode {
-                            ui.menu_button(tr("menu-distribute", "Distribute"), |ui| {
+            for (key, en, list) in menus.into_iter().filter(|m| !m.0.is_empty()) {
+                ui.menu_button(tr(key, en), |ui| {
+                    egui::ScrollArea::vertical().max_height(ui.ctx().content_rect().height() - 60.0).show(ui, |ui| {
+                        items(a, ui, list);
+                        if key == "menu-arrange" {
+                            ui.menu_button(tr("menu-align", "Align"), |ui| {
+                                items(
+                                    a,
+                                    ui,
+                                    &["align-left", "align-right", "align-top", "align-bottom", "align-h", "align-v", "align-center"],
+                                )
+                            });
+                            ui.menu_button(tr("menu-page", "Move to page"), |ui| {
                                 items(
                                     a,
                                     ui,
                                     &[
-                                        "distribute-h",
-                                        "distribute-v",
-                                        "space-h",
-                                        "space-v",
+                                        "page-center",
+                                        "page-bl",
+                                        "page-br",
+                                        "page-tl",
+                                        "page-tr",
                                         "-",
-                                        "same-width",
-                                        "same-height",
-                                        "-",
-                                        "together-h",
-                                        "together-v",
+                                        "dock-left",
+                                        "dock-right",
+                                        "dock-up",
+                                        "dock-down",
                                     ],
                                 )
                             });
+                            if !a.prefs.general.beginner_mode {
+                                ui.menu_button(tr("menu-distribute", "Distribute"), |ui| {
+                                    items(
+                                        a,
+                                        ui,
+                                        &[
+                                            "distribute-h",
+                                            "distribute-v",
+                                            "space-h",
+                                            "space-v",
+                                            "-",
+                                            "same-width",
+                                            "same-height",
+                                            "-",
+                                            "together-h",
+                                            "together-v",
+                                        ],
+                                    )
+                                });
+                            }
+                            items(
+                                a,
+                                ui,
+                                &[
+                                    "-",
+                                    "flip-h",
+                                    "flip-v",
+                                    "rotate-ccw",
+                                    "rotate-cw",
+                                    "-",
+                                    "union",
+                                    "subtract",
+                                    "intersect",
+                                    "weld",
+                                    "cut-shapes",
+                                    "offset",
+                                    "slots",
+                                    "-",
+                                    "grid-array",
+                                    "circular-array",
+                                    "copy-along",
+                                    "exit-array",
+                                    "flatten-array",
+                                    "-",
+                                    "taper",
+                                ],
+                            );
                         }
-                        items(
-                            a,
-                            ui,
-                            &[
-                                "-",
-                                "flip-h",
-                                "flip-v",
-                                "rotate-ccw",
-                                "rotate-cw",
-                                "-",
-                                "union",
-                                "subtract",
-                                "intersect",
-                                "weld",
-                                "cut-shapes",
-                                "offset",
-                                "slots",
-                                "-",
-                                "grid-array",
-                                "circular-array",
-                                "copy-along",
-                                "exit-array",
-                                "flatten-array",
-                                "-",
-                                "taper",
-                            ],
-                        );
-                    }
-                    if key == "menu-tools" {
-                        ui.separator();
-                        for t in Tool::BAR.iter().skip(1) {
-                            if ui.selectable_label(a.tool == t.0, tr(t.2, t.3)).clicked() {
-                                run(a, t.2);
-                                ui.close();
+                        if key == "menu-tools" {
+                            ui.separator();
+                            for t in Tool::BAR.iter().skip(1) {
+                                if ui.selectable_label(a.tool == t.0, tr(t.2, t.3)).clicked() {
+                                    run(a, t.2);
+                                    ui.close();
+                                }
                             }
                         }
-                    }
-                    if key == "menu-view" {
-                        ui.separator();
-                        crate::panels::window_menu(a, ui);
-                    }
+                        if key == "menu-view" {
+                            ui.separator();
+                            crate::panels::window_menu(a, ui);
+                        }
+                    });
                 });
-            });
-        }
+            }
+        });
     });
 }
 pub fn context_menu(a: &mut App, ui: &mut Ui) {

@@ -212,6 +212,12 @@ pub fn poll(a: &mut App) {
             }
             Event::SettingsRestored(n) => a.info(format!("{n} {}", tr("settings-written", "machine settings written and read back"))),
             Event::Files(f) => a.machine.files = f,
+            Event::FileData { name, data } => {
+                if let Some(p) = rfd::FileDialog::new().set_file_name(&name).save_file() {
+                    let r = std::fs::write(p, data);
+                    a.report(r);
+                }
+            }
             Event::JobFinished(o) => finished(a, o),
             Event::Activity(_) | Event::Position(_) | Event::Progress(_) | Event::UserOrigin(_) | Event::Audit(_) => {}
         }
@@ -1058,17 +1064,29 @@ pub fn files_panel(a: &mut App, ui: &mut Ui) {
         {
             let name = a.machine.upload_name.clone();
             with_job(a, move |a, _, job| {
-                if command(a, Command::Upload { name, job: Box::new(job) }) {
-                    command(a, Command::ListFiles);
-                }
+                command(a, Command::Upload { name, job: Box::new(job) });
             });
         }
     });
+    if let Some((name, done)) = a.machine.snap.as_ref().and_then(|s| s.transfer.clone()) {
+        ui.add(egui::ProgressBar::new(done as f32).text(format!("{name}  {:.0} %", done * 100.0)));
+    }
+    let card = a.device().adapter == "marlin";
+    if card {
+        ui.weak(tr(
+            "card-hint",
+            "Names have up to eight letters or digits. Writing over the serial port is slow, because every line of the job is confirmed. A job from the card can be stopped, but not paused.",
+        ));
+    }
     for f in a.machine.files.clone() {
         ui.horizontal(|ui| {
-            ui.label(format!("{}  {:.1} kB", f.name, f.size as f64 / 1000.0));
+            ui.label(f.size.map_or(f.name.clone(), |n| format!("{}  {:.1} kB", f.name, n as f64 / 1000.0)));
+            if !card && ui.add_enabled(why.is_none(), egui::Button::new(tr("save-copy", "Save copy…")).small()).clicked() {
+                command(a, Command::DownloadFile(f.name.clone()));
+            }
             if ui
-                .add_enabled(why.is_none(), egui::Button::new(tr("run-file", "Run…")).small())
+                .add_enabled(why.is_none() && f.sha256.is_some(), egui::Button::new(tr("run-file", "Run…")).small())
+                .on_disabled_hover_text(tr("run-file-unknown", "Only files written in this session can be started from here"))
                 .on_hover_text(tr("run-file-hint", "Runs only if the file is identical to the current job"))
                 .clicked()
             {

@@ -34,6 +34,7 @@ A block that is not listed comes from the parent. An empty string removes the bl
 | `dwell` | waiting time in the dwell unit of the profile |
 | `tool` | number of the operation |
 | `frequency` `q_pulse` | pulse frequency in kHz and pulse length in ns |
+| `laser_on_delay` `laser_off_delay` `mark_end_delay` `polygon_delay` | galvo timing in microseconds |
 | `probe_x` `probe_y` `probe_z` | targets of a probing move |
 | `operation` `pass` | name of the operation and number of the pass |
 | `laser_mode` | `M3` or `M4` |

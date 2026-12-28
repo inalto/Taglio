@@ -73,7 +73,21 @@ Per **stampa e taglio**, stampa il disegno con due riferimenti. Porta il laser s
 
 ## Rotativo
 
-Inserisci il diametro dell'oggetto. Usa **Un giro e ritorno** per controllare la scala: l'oggetto deve tornare nello stesso punto. Non azzerare la macchina mentre il rotativo è collegato al posto di un asse.
+Inserisci il diametro dell'oggetto. Usa **Un giro e ritorno** per controllare la scala: l'oggetto deve tornare nello stesso punto. Non azzerare la macchina mentre il rotativo è collegato al posto di un asse. L'immagine in basso mostra come il disegno si dispone sull'oggetto; trascinala per girarlo.
+
+Per una testa che marca senza muovere l'oggetto, come una testa galvo che accetta G-code, collega il rotativo all'asse Z e scegli **Z**. Una striscia viene marcata sotto il centro della lente, poi l'oggetto gira. Il dispositivo deve avere un asse Z nelle impostazioni.
+
+## Correzione del campo della lente
+
+Le lenti delle teste galvo incurvano le linee rette. **Laser → Correggi il campo della lente…** apre un motivo di croci. Marcalo, misura dove si trovano le croci, inserisci le posizioni e calcola. La correzione vale poi per ogni lavoro di questo dispositivo. Prima del lavoro vero marca di nuovo il motivo e misuralo. Un portale mobile non richiede correzione.
+
+## File sulla macchina
+
+Le schede Marlin con scheda di memoria possono conservare un lavoro ed eseguirlo senza computer. Il pannello **File del controller** scrive, avvia ed elimina i file. Si può avviare solo un file scritto nella stessa sessione, perché Marlin non sa dire che cosa contiene un file. Un lavoro di questo tipo si può fermare ma non mettere in pausa. Se il collegamento cade, la macchina continua a lavorare: ricollegati e premi **Stop**, oppure usa l'arresto di emergenza.
+
+## Altri programmi
+
+Attiva **Impostazioni → Altri programmi → Accetta file da altri programmi**. La cartella `plugins` contiene un'estensione per Inkscape e una macro per CorelDRAW mai provata.
 
 ## Serie
 
