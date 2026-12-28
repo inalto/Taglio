@@ -99,19 +99,18 @@ fn nearest_point_on_a_straight_arc() {
 #[test]
 fn many_loose_lines_join_quickly() {
     let n = 100_000;
-    let at = |i: usize| Point::new((i % 1000) as f64, (i / 1000) as f64 * 2.0 + if i % 1000 == 0 { 0.5 } else { 0.0 });
-    let mut p =
-        PathData {
-            contours: (0..n)
-                .map(|i| {
-                    if i % 3 == 0 {
-                        Contour::from_points([at(i + 1), at(i)], false)
-                    } else {
-                        Contour::from_points([at(i), at(i + 1)], false)
-                    }
-                })
-                .collect(),
-        };
+    let at = |i: usize| Point::new((i % 1000) as f64, (i / 1000) as f64 * 2.0 + if i.is_multiple_of(1000) { 0.5 } else { 0.0 });
+    let mut p = PathData {
+        contours: (0..n)
+            .map(|i| {
+                if usize::is_multiple_of(i, 3) {
+                    Contour::from_points([at(i + 1), at(i)], false)
+                } else {
+                    Contour::from_points([at(i), at(i + 1)], false)
+                }
+            })
+            .collect(),
+    };
     let t = std::time::Instant::now();
     assert_eq!(taglio_geometry::hygiene::auto_join(&mut p, 0.01), n - 1);
     assert!(p.contours.len() == 1 && p.contours[0].nodes.len() == n + 1);

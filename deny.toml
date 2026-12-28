@@ -3,6 +3,11 @@ targets = ["x86_64-pc-windows-msvc", "aarch64-apple-darwin", "x86_64-unknown-lin
 [advisories]
 version = 2
 yanked = "deny"
+# No known vulnerability; nobody maintains these any more and no replacement is a drop-in. Review regularly.
+ignore = [
+    { id = "RUSTSEC-2026-0192", reason = "ttf-parser: used through fontdb, epaint and direct glyph access; input is an installed font" },
+    { id = "RUSTSEC-2026-0543", reason = "chrono: local time and calendar only; also required by lopdf and rxing" },
+]
 [licenses]
 version = 2
 allow = [

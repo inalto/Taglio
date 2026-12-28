@@ -75,7 +75,15 @@ impl Editor {
         if *p == *self.project && sel == self.selection {
             return Ok(out);
         }
-        sel.retain(|id| p.find(*id).is_some());
+        if !sel.is_empty() {
+            let mut known = std::collections::HashSet::new();
+            p.shapes.iter().for_each(|s| {
+                s.walk(&mut |x| {
+                    known.insert(x.id);
+                })
+            });
+            sel.retain(|id| known.contains(id));
+        }
         let merge = key.is_some() && self.coalesce.as_deref() == key && !self.undo.is_empty();
         if !merge {
             self.undo.push(Snapshot { project: self.project.clone(), selection: self.selection.clone(), label: label.into() });

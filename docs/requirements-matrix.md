@@ -102,8 +102,8 @@ Short names: `doc` = taglio-document, `geo` = taglio-geometry, `plan` = taglio-p
 | FR-L02 Preferences | tested | lib `prefs`, `bundles` | lib | |
 | FR-L03 Backups | tested | lib `prefs`, `machine_backups`, io `native` | lib; io | |
 | FR-L04 Hotkeys, layout | tested | lib `hotkeys`, app `panels` | lib; `layouts_contain_the_canvas_and_survive_saving` | |
-| FR-L05 Localisation | partial | lib `i18n`, `tools/strings.py` | lib; `tools/strings.py --check` | 32 catalogues. English and Italian are complete, the others cover menus and common words. No translation was reviewed by a native speaker. The layout is not mirrored for right-to-left languages |
-| FR-L06 Beginner mode, accessibility | implemented | app `panels`, `theme` | | Never tried with a screen reader |
+| FR-L05 Localisation | partial | lib `i18n`, `tools/strings.py` | lib; `tools/strings.py --check` | 32 catalogues. English and Italian cover all texts of the interface; some error messages of the libraries appear in English everywhere. The other languages cover menus and common words. No translation was reviewed by a native speaker. The layout is not mirrored for right-to-left languages |
+| FR-L06 Beginner mode, accessibility | implemented | app `panels`, `theme` | `interface` (finds buttons by their accessible names) | Never tried with a screen reader |
 | FR-L07 Notes, checklist, help | tested | lib `checklist`, `updates`, app `settings` | lib | The build contains no update key, so update checks are off |
 | FR-L08 Support archive | tested | lib `support` | lib | |
 | FR-L09 External design integration | partial | lib `bridge` | lib | The bridge works; there is no finished CorelDRAW macro. [integration-bridge.md](integration-bridge.md) |
@@ -121,4 +121,9 @@ Short names: `doc` = taglio-document, `geo` = taglio-geometry, `plan` = taglio-p
 | 6. Rotary and a cancelled series with serial numbers | `s6_rotary_and_a_cancelled_serial_batch` |
 | 7. Unsupported devices and formats | `s7_unsupported_devices_and_formats_say_so` |
 
-The scenarios call the same functions as the interface. They do not click through it.
+The scenarios call the same functions as the interface. `crates/taglio-app/tests/interface.rs` also shows every panel,
+every settings page and several dialogs, and clicks through one whole path: first start, simulator, connect, start,
+confirm, end of the job. Other buttons and dialogs were not clicked by a test.
+
+`samples/traces` holds a golden project with G-code and simulator trace for vector, fill, raster, multi-pass, rotary and
+selection-only output; `crates/taglio-app/tests/golden.rs` compares them.

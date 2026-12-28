@@ -21,6 +21,8 @@ workspace. Domain crates do not depend on each other except as drawn above.
 - Identity is a UUID newtype, never a list position.
 - Results are deterministic for the same input, settings and seed. Do not iterate over `HashMap`s
   when the order reaches the output. Do not read the clock inside domain code: pass it in.
+- Texts of the interface go through `tr(key, english)`; run `tools/strings.py` after a change. Messages of the planner, the
+  rotary and the start check are translated in `messages.rs`; other messages of the libraries appear in English.
 - Errors are `thiserror` enums whose messages say what happened and what to do. Never truncate,
   clamp or ignore silently: return an error or a warning.
 - Long operations take `&mut dyn FnMut(f64) -> bool`: progress 0..=1, return `false` to cancel.

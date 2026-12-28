@@ -90,6 +90,8 @@ pub fn show(a: &mut App) {
     let r = egui::Modal::new(egui::Id::unique("dialog")).show(&ctx, |ui| {
         let max = ctx.content_rect().size() - egui::vec2(60.0, 80.0);
         ui.set_width(if wide { max.x.min(860.0) } else { max.x.min(460.0) });
+        // Otherwise the height of the dialog shown before would limit this one and hide its buttons.
+        ui.set_max_height(max.y);
         egui::ScrollArea::vertical().max_height(max.y).auto_shrink([false, true]).show(ui, |ui| body(&mut d, a, ui)).inner
     });
     let keep = r.inner
@@ -108,7 +110,9 @@ fn heading(ui: &mut Ui, t: impl Into<String>) {
 fn buttons(ui: &mut Ui, labels: &[(Text, bool)]) -> Option<usize> {
     let mut hit = None;
     ui.add_space(8.0);
-    ui.with_layout(egui::Layout::right_to_left(egui::Align::Center), |ui| {
+    // One row, not the rest of the dialog.
+    let row = egui::vec2(ui.available_width(), ui.spacing().interact_size.y);
+    ui.allocate_ui_with_layout(row, egui::Layout::right_to_left(egui::Align::Center), |ui| {
         for (i, (l, on)) in labels.iter().enumerate().rev() {
             let main = i + 1 == labels.len() && labels.len() > 1;
             let b = if main {
@@ -890,7 +894,7 @@ fn notes(a: &mut App, ui: &mut Ui) -> bool {
         ui.horizontal(|ui| {
             ui.checkbox(&mut c.required, tr("required", "Required"));
             ui.add(egui::TextEdit::singleline(&mut c.text).desired_width(250.0));
-            if ui.button("✕").clicked() {
+            if ui.button("×").clicked() {
                 gone = Some(i);
             }
         });

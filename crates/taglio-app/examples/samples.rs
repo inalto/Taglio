@@ -174,7 +174,7 @@ fn main() -> std::result::Result<(), Box<dyn std::error::Error>> {
         }
         let job = taglio_device::adapters::encode(&plan, &device, &taglio_device::gcode::ProfileSet::builtin(), &Default::default())?;
         assert!(!job.payload.is_empty());
-        let area = plan.bounds.map_or(Rect::ZERO, |b| b);
+        let area = plan.bounds.unwrap_or(Rect::ZERO);
         println!("{name}: {} moves, {:.0} x {:.0} mm, about {:.0} s", plan.moves.len(), area.width(), area.height(), plan.stats.total_s());
         for d in &plan.diagnostics {
             println!("  {}", d.message);

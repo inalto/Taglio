@@ -1,4 +1,4 @@
-//! Translations for messages that come from the planner and from the check before a start.
+//! Translations for messages that come from the planner, the rotary and the check before a start.
 //!
 //! Those crates write complete English sentences. `localize` recognises the sentence and fills the
 //! translated one; anything unknown stays in English.
@@ -57,14 +57,61 @@ const MESSAGES: &[(&str, &str)] = &[
     msg("msg-leaves-area", "the job leaves the machine area from this origin"),
     msg("msg-power-scale", "the controller uses %1 for full power ($30), the device settings %2"),
     msg("msg-laser-mode-off", "laser mode ($32) is switched off in the controller"),
+    msg("msg-rot-object", "the object diameter must be greater than zero"),
+    msg("msg-rot-object-fix", "Measure the object and enter its diameter"),
+    msg("msg-rot-roller", "the roller diameter must be greater than zero"),
+    msg("msg-rot-roller-fix", "Measure a roller and enter its diameter"),
+    msg("msg-rot-turn", "the distance per turn must be greater than zero"),
+    msg("msg-rot-turn-fix", "Use the rotary calibration to find it"),
+    msg("msg-rot-second", "the second diameter must be greater than zero"),
+    msg("msg-rot-second-fix", "Enter the diameter at the other end or switch taper off"),
+    msg("msg-rot-slice", "the slice width must be greater than zero"),
+    msg("msg-rot-slice-fix", "Enter a width such as 1 mm or switch slicing off"),
+    msg("msg-rot-axis", "toolpaths carry only X and Y, so the rotary must replace one of them"),
+    msg("msg-rot-axis-fix", "Choose X or Y as rotary axis and connect the rotary there"),
+    msg("msg-rot-wrap", "the artwork is %1 mm long but the object measures only %2 mm around; %3 mm will be marked over the beginning"),
+    msg("msg-rot-wrap-fix", "Make the artwork shorter or check the object diameter"),
+    msg("msg-rot-wide", "a slice covers more than a quarter turn, so its edges are far out of focus"),
+    msg("msg-rot-wide-fix", "Use narrower slices"),
+    msg("msg-rot-wander", "tapered objects wander sideways on rollers"),
+    msg("msg-rot-wander-fix", "Use a chuck, or support the object so that it cannot move"),
+    msg("msg-op-speed", "speed must be greater than zero"),
+    msg("msg-op-min", "minimum power must be 0-100 %"),
+    msg("msg-op-max", "maximum power must be 0-100 %"),
+    msg("msg-op-min-max", "minimum power is above maximum power"),
+    msg("msg-op-passes", "passes must be 1-1000"),
+    msg("msg-op-interval", "line interval must be at least 0.005 mm"),
+    msg("msg-op-overscan", "overscan cannot be negative"),
+    msg("msg-op-kerf", "kerf must be within 10 mm"),
+    msg("msg-op-overcut", "overcut cannot be negative"),
+    msg("msg-op-pierce", "pierce time cannot be negative"),
+    msg("msg-op-z", "Z values must be numbers"),
+    msg("msg-op-tab", "tab width must be greater than zero"),
+    msg("msg-op-tab-power", "tab power must be 0-100 %"),
+    msg("msg-op-perforation", "perforation length must be greater than zero"),
+    msg("msg-op-tab-spacing", "tab spacing must exceed the tab width"),
+    msg("msg-op-lead-in", "lead-in length must be greater than zero"),
+    msg("msg-op-lead-out", "lead-out length must be greater than zero"),
 ];
+/// Literal text before, between and after the placeholders, and their numbers.
+fn split(t: &str) -> (Vec<&str>, Vec<usize>) {
+    let (mut literals, mut numbers, mut from) = (vec![], vec![], 0);
+    for (i, _) in t.match_indices('%') {
+        if let Some(n) = t[i + 1..].chars().next().and_then(|c| c.to_digit(10)).filter(|n| *n > 0) {
+            literals.push(&t[from..i]);
+            numbers.push(n as usize);
+            from = i + 2;
+        }
+    }
+    literals.push(&t[from..]);
+    (literals, numbers)
+}
 /// The texts standing in for the placeholders, which appear in ascending order in `english`.
-fn captures<'a>(english: &str, mut text: &'a str) -> Option<Vec<&'a str>> {
-    let mut parts = english.split('%');
-    text = text.strip_prefix(parts.next()?)?;
+fn captures<'a>(english: &str, text: &'a str) -> Option<Vec<&'a str>> {
+    let (literals, _) = split(english);
+    let mut text = text.strip_prefix(literals[0])?;
     let mut out = Vec::new();
-    for p in parts {
-        let literal = p.get(1..)?;
+    for literal in &literals[1..] {
         let end = if literal.is_empty() { text.len() } else { text.find(literal)? };
         out.push(&text[..end]);
         text = &text[end + literal.len()..];
@@ -75,26 +122,20 @@ pub fn localize(text: &str) -> String {
     for (key, english) in MESSAGES {
         if let Some(c) = captures(english, text) {
             let t = tr(key, english);
-            let mut out = String::with_capacity(t.len() + 16);
-            let mut parts = t.split('%');
-            out += parts.next().unwrap_or_default();
-            for p in parts {
-                let n = p.chars().next().and_then(|c| c.to_digit(10)).unwrap_or(0) as usize;
-                match n.checked_sub(1).and_then(|n| c.get(n)) {
-                    Some(v) => {
-                        out += v;
-                        out += &p[1..];
-                    }
-                    None => {
-                        out.push('%');
-                        out += p;
-                    }
-                }
+            let (literals, numbers) = split(&t);
+            let mut out = literals[0].to_owned();
+            for (n, literal) in numbers.iter().zip(&literals[1..]) {
+                out += c.get(n - 1).copied().unwrap_or("?");
+                out += literal;
             }
             return out;
         }
     }
-    text.to_owned()
+    // "Name: problem"
+    match text.split_once(": ") {
+        Some((name, rest)) => format!("{name}: {}", localize(rest)),
+        None => text.to_owned(),
+    }
 }
 #[cfg(test)]
 mod tests {
@@ -107,6 +148,8 @@ mod tests {
         );
         assert_eq!(captures("the plan has errors", "the plan has errors!"), None);
         assert_eq!(localize("'a%b' has no operation and will not be output"), "'a%b' has no operation and will not be output");
+        assert!(captures("tab power must be 0-100 %", "tab power must be 0-100 %").is_some());
+        assert_eq!(localize("Cut: tab power must be 0-100 %"), "Cut: tab power must be 0-100 %");
         assert_eq!(localize("something else 100%"), "something else 100%");
     }
 }

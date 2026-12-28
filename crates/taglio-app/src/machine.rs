@@ -904,7 +904,7 @@ fn stored_positions(a: &mut App, ui: &mut Ui) {
                 if ui.small_button(tr("go", "Go")).clicked() {
                     command(a, Command::GoTo { x: *x, y: *y, speed: a.machine.speed });
                 }
-                if ui.small_button("✕").clicked() {
+                if ui.small_button("×").clicked() {
                     dev.options.remove(&format!("{key}{n}"));
                     changed = true;
                 }

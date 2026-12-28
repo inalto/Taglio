@@ -49,6 +49,9 @@ Fonts in the program: Ubuntu Light (Ubuntu Font Licence), Noto Emoji (OFL), Hack
 (MIT), all from `epaint_default_fonts`. "Taglio Stroke" and the icons were drawn for this project.
 ffmpeg, which can be used for local cameras, is a separate program that is not included.
 
+`ttf-parser` and `chrono` are no longer maintained (RUSTSEC-2026-0192 and -0543). No vulnerability is known; `deny.toml`
+says why they are still used. On Linux the parts of `zbus` are in the same state.
+
 {len(rows)} crates are part of the shipped programs. Tools used only for building and testing are not listed.
 
 | Crate | Version | Licence | Only on |

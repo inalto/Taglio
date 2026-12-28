@@ -183,7 +183,7 @@ pub fn window_menu(a: &mut App, ui: &mut Ui) {
                 a.dock = d;
                 ui.close();
             }
-            if ui.small_button("✕").clicked() {
+            if ui.small_button("×").clicked() {
                 a.prefs.layouts.remove(&n);
             }
         });
@@ -358,7 +358,7 @@ fn status(a: &mut App, ui: &mut Ui) {
             for j in &a.jobs {
                 ui.separator();
                 let (stage, f) = j.progress();
-                if ui.small_button("✕").on_hover_text(tr("cancel", "Cancel")).clicked() {
+                if ui.small_button("×").on_hover_text(tr("cancel", "Cancel")).clicked() {
                     j.cancel();
                 }
                 ui.add(egui::ProgressBar::new(f as f32).desired_width(110.0).animate(true));
@@ -401,7 +401,7 @@ fn toasts(a: &mut App) {
                     ui.set_width(330.0);
                     ui.horizontal_top(|ui| {
                         ui.add(egui::Label::new(&t.text).wrap());
-                        if ui.small_button("✕").clicked() {
+                        if ui.small_button("×").clicked() {
                             gone = Some(i);
                         }
                     });
@@ -628,7 +628,7 @@ fn process(a: &App, l: &mut ProcessSettings, ui: &mut Ui) {
         ),
     });
     for p in l.problems() {
-        ui.colored_label(theme::DANGER, p);
+        ui.colored_label(theme::DANGER, crate::messages::localize(&p));
     }
     if simple {
         return;
@@ -1201,7 +1201,7 @@ fn image_settings(a: &mut App, s: &mut ImageSettings, ui: &mut Ui) {
                         *s = v;
                         ui.close();
                     }
-                    if ui.small_button("✕").clicked() {
+                    if ui.small_button("×").clicked() {
                         a.prefs.image_presets.remove(&n);
                     }
                 });
@@ -1280,11 +1280,11 @@ fn materials(a: &mut App, ui: &mut Ui) {
                         });
                         a.report(r);
                     }
-                    if ui.small_button("⧉").on_hover_text(tr("duplicate", "Duplicate")).clicked() {
+                    if ui.small_button("+").on_hover_text(tr("duplicate", "Duplicate")).clicked() {
                         let r = a.materials.duplicate_preset(p.id);
                         dirty |= a.report(r).is_some();
                     }
-                    if ui.small_button("✕").on_hover_text(tr("delete", "Delete")).clicked() {
+                    if ui.small_button("×").on_hover_text(tr("delete", "Delete")).clicked() {
                         let r = a.materials.remove_preset(p.id);
                         dirty |= a.report(r).is_some();
                     }
@@ -1311,7 +1311,7 @@ fn materials(a: &mut App, ui: &mut Ui) {
                     }
                 }
                 if ui
-                    .add_enabled(m.presets.is_empty(), egui::Button::new("✕").small())
+                    .add_enabled(m.presets.is_empty(), egui::Button::new("×").small())
                     .on_hover_text(tr("material-delete", "Delete material"))
                     .on_disabled_hover_text(tr("material-full", "Delete its presets first"))
                     .clicked()
@@ -1534,7 +1534,11 @@ fn variables(a: &mut App, ui: &mut Ui) {
         ui.weak(t.header.iter().map(|h| format!("{{csv:{h}}}")).collect::<Vec<_>>().join(" "));
     }
     ui.separator();
-    ui.weak(format!("{} {}", tr("variables-help", "In texts and codes:"), "{serial:04}, {date:%d/%m/%Y}, {date+30}, {time:%H:%M}, {csv:Name}"));
+    ui.weak(format!(
+        "{} {}",
+        tr("variables-help", "In texts and codes:"),
+        "{serial:04}, {date:%d/%m/%Y}, {date+30}, {time:%H:%M}, {csv:Name}"
+    ));
     // What the next parts will say.
     let mut texts: Vec<(String, i64)> = vec![];
     for s in &p.shapes {
@@ -1587,7 +1591,7 @@ fn optimization(a: &mut App, ui: &mut Ui) {
             if ui.add_enabled(i > 0, egui::Button::new("⏶").small()).clicked() {
                 act = Some((i, false));
             }
-            if ui.small_button("✕").clicked() {
+            if ui.small_button("×").clicked() {
                 act = Some((i, true));
             }
         });
@@ -1698,7 +1702,9 @@ fn rotary(a: &mut App, ui: &mut Ui) {
         }
     });
     if r.enabled {
-        for d in taglio_production::rotary::validate(&r, a.editor.project().workspace.1) {
+        let ids: Vec<_> = a.editor.project().shapes.iter().filter(|s| s.visible).map(|s| s.id).collect();
+        let around = a.scene.bounds(ids).map_or(0.0, |b| if r.axis == Axis::X { b.width() } else { b.height() });
+        for d in taglio_production::rotary::validate(&r, around) {
             ui.colored_label(
                 if d.severity == plan::Severity::Error { theme::DANGER } else { theme::WARN },
                 format!("{} {}", crate::messages::localize(&d.message), crate::messages::localize(&d.remedy)),

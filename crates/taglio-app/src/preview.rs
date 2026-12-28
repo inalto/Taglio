@@ -90,6 +90,45 @@ fn mix(bg: Color32, c: Color32, k: f32) -> Color32 {
     let f = |a: u8, b: u8| (f32::from(a) + (f32::from(b) - f32::from(a)) * k) as u8;
     Color32::from_rgb(f(bg.r(), c.r()), f(bg.g(), c.g()), f(bg.b(), c.b()))
 }
+/// Part of a pixel row that a thin line covers: many of them together give the tone of the picture
+/// instead of a solid area. `amount` is 0..=1 and adds up until `c` is reached.
+fn cover(img: &mut ColorImage, a: (f32, f32), b: (f32, f32), bg: Color32, c: Color32, amount: f32) {
+    let (w, h) = (img.resolution()[0], img.resolution()[1]);
+    let (dx, dy) = (b.0 - a.0, b.1 - a.1);
+    let len = dx.hypot(dy);
+    if !len.is_finite() || a.0.max(b.0) < -1.0 || a.1.max(b.1) < -1.0 || a.0.min(b.0) > w as f32 || a.1.min(b.1) > h as f32 {
+        return;
+    }
+    let n = len.ceil().clamp(1.0, 20_000.0);
+    let k = amount * len / n;
+    // Rounded against the error of many small steps by a fixed pattern.
+    let add = |v: u8, from: u8, to: u8, seed: usize| {
+        let d = (f32::from(to) - f32::from(from)) * k;
+        let q = (d.abs() + (seed.wrapping_mul(2_654_435_761) >> 8 & 0xff) as f32 / 256.0).floor() * d.signum();
+        (f32::from(v) + q).clamp(f32::from(from.min(to)), f32::from(from.max(to))) as u8
+    };
+    for i in 0..n as usize {
+        let t = (i as f32 + 0.5) / n;
+        let (x, y) = ((a.0 + dx * t).round(), (a.1 + dy * t).round());
+        if x >= 0.0 && y >= 0.0 && (x as usize) < w && (y as usize) < h {
+            let (x, y) = (x as usize, y as usize);
+            let seed = x.wrapping_mul(7919) ^ y.wrapping_mul(104_729) ^ (a.0.to_bits() as usize) ^ (a.1.to_bits() as usize).rotate_left(9);
+            let p = &mut img.pixels_mut()[y * w + x];
+            *p = Color32::from_rgb(add(p.r(), bg.r(), c.r(), seed), add(p.g(), bg.g(), c.g(), seed), add(p.b(), bg.b(), c.b(), seed));
+        }
+    }
+}
+/// Distance to the next line of the same picture in millimetres.
+fn spacing(p: &ToolpathPlan, i: usize) -> f64 {
+    let (a, b) = (p.from(i), p.moves[i].to);
+    let d = b - a;
+    let l = d.hypot();
+    let near = p.moves.iter().enumerate().take(i + 9).skip(i.saturating_sub(8));
+    near.filter(|(_, m)| m.block == p.moves[i].block && matches!(m.kind, MoveKind::Raster { .. }))
+        .map(|(_, m)| if l > 0.0 { ((m.to - a).cross(d) / l).abs() } else { 0.0 })
+        .filter(|d| *d > 1e-4)
+        .fold(f64::INFINITY, f64::min)
+}
 struct Style {
     bg: Color32,
     travel: bool,
@@ -121,6 +160,9 @@ fn draw(img: &mut ColorImage, p: &ToolpathPlan, i: usize, f: f64, at: &dyn Fn(Po
         MoveKind::Raster { powers } => {
             let n = powers.len().max(1) as f64;
             let end = (n * f).ceil() as usize;
+            let (o, x) = (at(Point::ZERO), at(Point::new(1.0, 0.0)));
+            let per_mm = f64::from((x.0 - o.0).hypot(x.1 - o.1));
+            let lines = (spacing(p, i) * per_mm).min(1.0) as f32;
             let mut k = 0;
             // Runs of equal power are one line.
             while k < end {
@@ -130,7 +172,13 @@ fn draw(img: &mut ColorImage, p: &ToolpathPlan, i: usize, f: f64, at: &dyn Fn(Po
                     e += 1;
                 }
                 if w > 0 {
-                    line(img, at(a.lerp(m.to, k as f64 / n)), at(a.lerp(m.to, (e as f64 / n).min(f))), mix(s.bg, color, strength(w)));
+                    let (q, r, c) =
+                        (at(a.lerp(m.to, k as f64 / n)), at(a.lerp(m.to, (e as f64 / n).min(f))), mix(s.bg, color, strength(w)));
+                    if lines < 1.0 {
+                        cover(img, q, r, s.bg, c, lines);
+                    } else {
+                        line(img, q, r, c);
+                    }
                 }
                 k = e;
             }

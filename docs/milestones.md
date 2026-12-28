@@ -6,7 +6,7 @@ No phase was checked on a physical machine.
 | Phase | State | Evidence | Not done |
 | --- | --- | --- | --- |
 | 0. Architecture and safety harness | done | Workspace with ten crates, CI definition, simulator, architecture and safety documents | The CI definition has never run on a server; its steps were run by hand |
-| 1. Document and editor | done | taglio-geometry, taglio-document and io `native` tests; S2 | Clicking through the interface is not automated |
+| 1. Document and editor | done | taglio-geometry, taglio-document and io `native` tests; S2 | Only one path through the interface is clicked by a test |
 | 2. Import, export, text, images, operations | done with gaps | taglio-io, taglio-text, taglio-raster, taglio-library tests; own readers check written files, partly with Python libraries | Files were not opened in commercial CAD programs. LBRN, RD, SCPro, EPS and DWG are unsupported |
 | 3. Planner, preview, output | done | taglio-planner tests; six golden projects in `samples/traces` whose simulator traces equal the plan | |
 | 4. G-code devices | done against the simulator | taglio-device `gcode` and `session` tests with faults; S1, S3, S4 | Real serial ports and controllers |

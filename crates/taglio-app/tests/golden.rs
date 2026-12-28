@@ -83,9 +83,11 @@ fn golden_projects_give_the_same_output_and_trace() {
             if write {
                 std::fs::write(&f, &now).unwrap();
             } else {
-                let old = std::fs::read_to_string(&f).unwrap().replace("\r\n", "\n");
-                let line = old.lines().zip(now.lines()).position(|(a, b)| a != b);
-                assert!(old == now, "{name}.{ending} changed, first at line {:?}", line.map(|l| l + 1));
+                // The plan's hash covers the last bit of every sine, which differs between processors.
+                let lines = |t: &str| t.lines().filter(|l| !l.starts_with("; Plan:")).map(str::to_owned).collect::<Vec<_>>();
+                let (old, now) = (lines(&std::fs::read_to_string(&f).unwrap()), lines(&now));
+                let first = old.iter().zip(&now).position(|(a, b)| a != b);
+                assert!(old == now, "{name}.{ending} changed, first at line {:?}", first.map(|l| l + 1));
             }
         }
     }

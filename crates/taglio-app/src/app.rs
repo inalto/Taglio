@@ -198,6 +198,7 @@ impl App {
         }
         a.prefs_saved = a.prefs_key();
         a.apply_theme();
+        crate::theme::fonts(ctx);
         a.load_fonts();
         for w in warnings {
             a.toast(Level::Warn, w);
@@ -469,6 +470,8 @@ impl App {
         }
     }
     pub fn open(&mut self, path: PathBuf) {
+        // The list of recent files must work from every folder.
+        let path = std::path::absolute(&path).unwrap_or(path);
         self.spawn(&tr("job-open", "Opening project"), "file", move |r| {
             let r = taglio_io::native::load_with(&path, &mut |f| r.tick("", f));
             Box::new(move |a| match r {

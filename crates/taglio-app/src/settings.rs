@@ -448,7 +448,7 @@ fn device(a: &mut App, d: &mut DeviceProfile, ui: &mut Ui) {
             ui.horizontal(|ui| {
                 ui.add(egui::TextEdit::singleline(&mut m.name).desired_width(110.0));
                 ui.add(egui::TextEdit::multiline(&mut m.body).desired_rows(1).desired_width(220.0).font(egui::TextStyle::Monospace));
-                if ui.button("✕").clicked() {
+                if ui.button("×").clicked() {
                     gone = Some(i);
                 }
             });
@@ -654,7 +654,7 @@ fn editing(a: &mut App, ui: &mut Ui) {
     for (i, p) in a.prefs.paths.fonts.iter().enumerate() {
         ui.horizontal(|ui| {
             ui.label(p.display().to_string());
-            if ui.small_button("✕").clicked() {
+            if ui.small_button("×").clicked() {
                 gone = Some(i);
             }
         });
@@ -723,7 +723,7 @@ fn keys(a: &mut App, ui: &mut Ui) {
                 if ui.button(if k.is_empty() { "—".into() } else { k }).on_hover_text(tr("keys-change", "Change")).clicked() {
                     a.panel.settings.capture = Some(id.clone());
                 }
-                if ui.small_button("✕").on_hover_text(tr("keys-clear", "No key")).clicked() {
+                if ui.small_button("×").on_hover_text(tr("keys-clear", "No key")).clicked() {
                     let r = a.hotkeys.clear(&id);
                     a.report(r);
                     a.save_hotkeys();
@@ -750,7 +750,7 @@ fn gcode(a: &mut App, ui: &mut Ui) {
             if ui
                 .selectable_label(
                     a.panel.settings.profile.as_ref().is_some_and(|p| p.name == *n),
-                    if own { format!("✎ {n}") } else { n.clone() },
+                    if own { format!("• {n}") } else { n.clone() },
                 )
                 .clicked()
                 && let Some(p) = set.get(n)

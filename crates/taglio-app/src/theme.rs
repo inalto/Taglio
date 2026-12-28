@@ -74,6 +74,18 @@ pub fn apply(ctx: &egui::Context, dark: bool, high_contrast: bool, scale: f32) {
     });
     ctx.set_zoom_factor(scale.clamp(0.6, 3.0));
 }
+/// Arrows and signs that the proportional font lacks come from the fixed-width one.
+pub fn fonts(ctx: &egui::Context) {
+    let mut f = egui::FontDefinitions::default();
+    let mono = f.families.get(&egui::FontFamily::Monospace).cloned().unwrap_or_default();
+    let list = f.families.entry(egui::FontFamily::Proportional).or_default();
+    for m in mono {
+        if !list.contains(&m) {
+            list.push(m);
+        }
+    }
+    ctx.set_fonts(f);
+}
 pub fn rgb(c: [u8; 3]) -> Color32 {
     Color32::from_rgb(c[0], c[1], c[2])
 }
