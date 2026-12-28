@@ -97,7 +97,18 @@ The panel **Repeat** marks several parts and waits for a click between them. If 
 
 - Taglio keeps recovery copies. Find them under **File → Backups and recovery**.
 - Settings, devices, materials and libraries can be moved to another computer under **Settings → Backup and exchange**.
-- Taglio sends nothing over the internet by itself.
+- Once a day Taglio asks GitHub for a small file that names the newest version. It sends nothing about you or your work.
+  Switch this off under Settings > Updates.
+
+## Updates
+
+When there is a new version, a button appears beside the menus. "Install and restart" downloads it, checks its signature,
+asks about unsaved changes, installs it and opens your project again. Nothing is installed while a machine is connected or
+another Taglio window is open.
+
+This works for copies installed with the Windows setup program, from the Mac disk image into a folder such as Applications,
+or with `install.sh` on Linux. Copies that were only unpacked show a link to the download page instead. Version 0.1.0 has no
+updater: install 0.2.0 by hand once.
 - **Create support archive** shows every part of the archive before it is saved. It is never sent.
 
 ## What is not supported

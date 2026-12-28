@@ -104,7 +104,7 @@ Short names: `doc` = taglio-document, `geo` = taglio-geometry, `plan` = taglio-p
 | FR-L04 Hotkeys, layout | tested | lib `hotkeys`, app `panels` | lib; `layouts_contain_the_canvas_and_survive_saving` | |
 | FR-L05 Localisation | partial | lib `i18n`, app `messages`, `tools/strings.py` | lib; `tools/strings.py --check`; `the_window_is_mirrored_for_arabic` | 32 catalogues. English and Italian cover the interface and the common error messages; rare ones appear in English. The other languages cover menus and common words. No translation was reviewed by a native speaker. The window is mirrored for right-to-left languages, but the inside of panels is not, because the interface library cannot mirror its grids; a screen reader gets such texts in the order seen |
 | FR-L06 Beginner mode, accessibility | implemented | app `panels`, `theme` | `interface` (finds buttons by their accessible names) | Never tried with a screen reader |
-| FR-L07 Notes, checklist, help | tested | lib `checklist`, `updates`, app `settings` | lib | The build contains no update key, so update checks are off |
+| FR-L07 Notes, checklist, help | tested | lib `checklist`, `updates`, app `settings`, `update` | lib, app | Updates are signed and installed after a confirmation; see [releasing](releasing.md) |
 | FR-L08 Support archive | tested | lib `support` | lib | |
 | FR-L09 External design integration | partial | lib `bridge`, `plugins` | lib; `inkscape_extension`, `send_command` | Extension for Inkscape, tested with version 1.x on Windows. The macro for CorelDRAW was never run. [plugins](../plugins/README.md) |
 | FR-L10 Support links | implemented | app `settings` | | Help is built in; there are no links to other vendors |

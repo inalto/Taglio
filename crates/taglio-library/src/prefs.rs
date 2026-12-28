@@ -26,9 +26,9 @@ pub struct General {
     /// Locale code, or `None` for the language of the system.
     pub language: Option<String>,
     pub beginner_mode: bool,
-    /// Taglio only looks for updates after the user switched this on.
-    pub check_for_updates: bool,
-    /// Address of the update manifest; there is no built-in one.
+    /// Look for a new version once a day; it is only installed when the user says so.
+    pub automatic_updates: bool,
+    /// Another address for the update manifest than the built-in one. The signature must still match.
     pub update_url: Option<String>,
     /// Lets other programs on this computer send files to Taglio.
     pub integration_bridge: bool,
@@ -40,7 +40,7 @@ impl Default for General {
             speed_units: Default::default(),
             language: None,
             beginner_mode: true,
-            check_for_updates: false,
+            automatic_updates: true,
             update_url: None,
             integration_bridge: false,
         }
@@ -471,7 +471,7 @@ mod tests {
     #[test]
     fn defaults_are_safe() {
         let p = Preferences::default();
-        assert!(!p.general.check_for_updates && p.general.update_url.is_none());
+        assert!(p.general.automatic_updates && p.general.update_url.is_none());
         assert!(p.confirmations.start_job && p.autosave.enabled);
         // An empty object means defaults for everything.
         let l = store::decode::<Preferences>(br#"{"format":"taglio-preferences","version":1,"data":{}}"#, "t").unwrap();

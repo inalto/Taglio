@@ -97,7 +97,18 @@ Il pannello **Ripetizione** marca più pezzi e aspetta un clic tra uno e l'altro
 
 - Taglio conserva copie di recupero, che trovi in **File → Copie di sicurezza e recupero**.
 - Impostazioni, dispositivi, materiali e librerie si trasferiscono su un altro computer da **Impostazioni → Copie e scambio**.
-- Taglio non invia nulla su internet da solo.
+- Una volta al giorno Taglio chiede a GitHub un piccolo file con il numero dell'ultima versione. Non invia nulla su di te
+  o sul tuo lavoro. Puoi disattivarlo in Impostazioni > Aggiornamenti.
+
+## Aggiornamenti
+
+Quando c'è una nuova versione, accanto ai menu appare un pulsante. "Installa e riavvia" la scarica, ne controlla la firma,
+chiede delle modifiche non salvate, la installa e riapre il progetto. Non installa nulla mentre una macchina è collegata o
+un'altra finestra di Taglio è aperta.
+
+Funziona per le copie installate con il programma di installazione di Windows, dall'immagine disco per Mac in una cartella
+come Applicazioni, o con `install.sh` su Linux. Le copie solo estratte mostrano invece un collegamento alla pagina di
+download. La versione 0.1.0 non sa aggiornarsi: installa la 0.2.0 a mano una volta.
 - **Crea archivio di assistenza** mostra ogni parte dell'archivio prima di salvarlo. L'archivio non viene mai inviato.
 
 ## Che cosa non è supportato

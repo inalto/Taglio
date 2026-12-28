@@ -1,6 +1,12 @@
 # Changelog
 
-## 0.1.0 (unreleased)
+## 0.2.0 (2026-12-28)
+
+- Updates: Taglio looks for a new version once a day and installs it after you confirm. Updates are signed; nothing is
+  installed while a machine is connected. Can be switched off under Settings > Updates.
+- Version 0.1.0 cannot update itself: install this version by hand once.
+
+## 0.1.0 (2026-12-28)
 
 First version. See [docs/requirements-matrix.md](docs/requirements-matrix.md) for what works, what is partial and what is
 not available, and [docs/milestones.md](docs/milestones.md) for how it was checked.

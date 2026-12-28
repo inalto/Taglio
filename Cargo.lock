@@ -4280,7 +4280,7 @@ dependencies = [
 
 [[package]]
 name = "taglio-app"
-version = "0.1.0"
+version = "0.2.0"
 dependencies = [
  "chrono",
  "eframe",
@@ -4309,7 +4309,7 @@ dependencies = [
 
 [[package]]
 name = "taglio-camera"
-version = "0.1.0"
+version = "0.2.0"
 dependencies = [
  "image",
  "proptest",
@@ -4323,7 +4323,7 @@ dependencies = [
 
 [[package]]
 name = "taglio-device"
-version = "0.1.0"
+version = "0.2.0"
 dependencies = [
  "base64",
  "chrono",
@@ -4341,7 +4341,7 @@ dependencies = [
 
 [[package]]
 name = "taglio-document"
-version = "0.1.0"
+version = "0.2.0"
 dependencies = [
  "serde",
  "serde_json",
@@ -4353,7 +4353,7 @@ dependencies = [
 
 [[package]]
 name = "taglio-geometry"
-version = "0.1.0"
+version = "0.2.0"
 dependencies = [
  "i_overlay",
  "kurbo",
@@ -4365,7 +4365,7 @@ dependencies = [
 
 [[package]]
 name = "taglio-io"
-version = "0.1.0"
+version = "0.2.0"
 dependencies = [
  "dxf",
  "flate2",
@@ -4385,10 +4385,11 @@ dependencies = [
 
 [[package]]
 name = "taglio-library"
-version = "0.1.0"
+version = "0.2.0"
 dependencies = [
  "chrono",
  "ed25519-dalek",
+ "getrandom",
  "proptest",
  "regex",
  "serde",
@@ -4404,7 +4405,7 @@ dependencies = [
 
 [[package]]
 name = "taglio-planner"
-version = "0.1.0"
+version = "0.2.0"
 dependencies = [
  "proptest",
  "serde",
@@ -4418,7 +4419,7 @@ dependencies = [
 
 [[package]]
 name = "taglio-production"
-version = "0.1.0"
+version = "0.2.0"
 dependencies = [
  "proptest",
  "serde",
@@ -4431,7 +4432,7 @@ dependencies = [
 
 [[package]]
 name = "taglio-raster"
-version = "0.1.0"
+version = "0.2.0"
 dependencies = [
  "image",
  "proptest",
@@ -4445,7 +4446,7 @@ dependencies = [
 
 [[package]]
 name = "taglio-text"
-version = "0.1.0"
+version = "0.2.0"
 dependencies = [
  "chrono",
  "csv",

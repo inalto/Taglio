@@ -46,6 +46,8 @@ pub enum After {
     Open(PathBuf),
     OpenDialog,
     Quit,
+    /// Install the downloaded update.
+    Restart,
 }
 /// What to do when a background calculation has finished.
 pub type Then = Box<dyn FnOnce(&mut App) + Send>;
@@ -89,6 +91,7 @@ pub struct App {
     pub camera: CameraPanel,
     pub production: crate::production::Production,
     pub checklist: Checklist,
+    pub updates: crate::update::Updates,
     pub dialog: Option<Dialog>,
     pub dock: egui_dock::DockState<crate::panels::Tab>,
     pub after_save: Option<After>,
@@ -186,6 +189,7 @@ impl App {
             camera: CameraPanel::default(),
             production: Default::default(),
             checklist: Checklist::new(&[]),
+            updates: Default::default(),
             dialog: None,
             after_save: None,
             quitting: false,
@@ -196,6 +200,7 @@ impl App {
         if let Some(l) = a.prefs.layouts.get("last").and_then(|v| crate::panels::stored_layout(v.clone())) {
             a.dock = l;
         }
+        a.updates.register(&a.dirs);
         a.prefs_saved = a.prefs_key();
         a.apply_theme();
         crate::theme::fonts(ctx);
@@ -441,6 +446,7 @@ impl App {
                 }
             }
             After::Open(p) => self.open(p),
+            After::Restart => crate::update::restart(self),
             After::Quit => {
                 if self.machine.job_active() {
                     self.dialog = Some(Dialog::QuitWhileRunning);
@@ -635,6 +641,7 @@ impl App {
         self.tick_autosave();
         crate::machine::poll(self);
         crate::settings::poll_bridge(self);
+        crate::update::tick(self);
         if self.ctx.input(|i| i.viewport().close_requested()) && !self.quitting {
             self.ctx.send_viewport_cmd(egui::ViewportCommand::CancelClose);
             self.guard(After::Quit);

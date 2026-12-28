@@ -600,6 +600,7 @@ pub fn menu_bar(a: &mut App, ui: &mut Ui) {
                     });
                 });
             }
+            crate::update::notice(a, ui);
         });
     });
 }

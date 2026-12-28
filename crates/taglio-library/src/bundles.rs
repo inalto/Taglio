@@ -81,7 +81,7 @@ fn scrub(p: &Preferences) -> Preferences {
     SHARED.into_iter().for_each(|s| out.copy_section(s, p));
     // Someone else's bundle must not open this computer or decide where it looks for updates.
     out.general.integration_bridge = false;
-    out.general.check_for_updates = false;
+    out.general.automatic_updates = Preferences::default().general.automatic_updates;
     out.general.update_url = None;
     out
 }
@@ -284,7 +284,7 @@ impl Bundle {
                     (Some(p), TakeTheirs) => {
                         let own = prefs.general.clone();
                         SHARED.into_iter().for_each(|s| prefs.copy_section(s, p));
-                        prefs.general.check_for_updates = own.check_for_updates;
+                        prefs.general.automatic_updates = own.automatic_updates;
                         prefs.general.update_url = own.update_url;
                         prefs.general.integration_bridge = own.integration_bridge;
                     }
@@ -368,7 +368,7 @@ mod tests {
         a.add("dot", p, None, []).unwrap();
         let mut prefs = Preferences::default();
         prefs.appearance.ui_scale = 1.5;
-        prefs.general.check_for_updates = true;
+        prefs.general.automatic_updates = false;
         prefs.general.integration_bridge = true;
         prefs.general.update_url = Some("https://example.org".into());
         prefs.recent.add(Path::new("/private"), now());
@@ -402,7 +402,7 @@ mod tests {
         let (m, got) = r.value;
         assert_eq!((m.description.as_str(), m.sections.len()), ("Workshop", 7));
         let p = got.preferences.as_ref().unwrap();
-        assert_eq!((p.appearance.ui_scale, p.recent.files().len(), p.general.check_for_updates), (1.5, 0, false));
+        assert_eq!((p.appearance.ui_scale, p.recent.files().len(), p.general.automatic_updates), (1.5, 0, true));
         assert_eq!(got, Bundle { preferences: got.preferences.clone(), ..b });
         assert!(Bundle::default().to_bytes("", "", now()).is_err());
         assert!(Bundle::from_bytes(b"PK", "t").is_err());
@@ -426,7 +426,7 @@ mod tests {
         assert!(b.apply(&mut h.target(), &all(Resolution::KeepBoth)).is_err());
         assert!(h.0 == Preferences::default() && h.1.materials.is_empty(), "nothing changes on error");
         b.apply(&mut h.target(), &all(Resolution::TakeTheirs)).unwrap();
-        assert!(!h.0.general.check_for_updates && !h.0.general.integration_bridge && h.0.appearance.ui_scale == 1.5);
+        assert!(h.0.general.automatic_updates && !h.0.general.integration_bridge && h.0.appearance.ui_scale == 1.5);
         assert!(h.3.path().join("Logos.taglio-art").exists());
         // The test bundle still carries the update settings that a file never contains.
         let clean = Bundle { preferences: b.preferences.as_ref().map(scrub), ..b.clone() };

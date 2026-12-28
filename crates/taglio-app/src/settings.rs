@@ -1,4 +1,4 @@
-//! Devices, preferences, hotkeys, G-code profiles, backups, updates, bridge, support and help.
+//! Devices, preferences, hotkeys, G-code profiles, backups, bridge, support and help.
 use crate::app::{App, Level, clock};
 use crate::dialogs::{Dialog, show_buttons};
 use crate::field::Num;
@@ -17,13 +17,10 @@ use taglio_library::i18n::I18n;
 use taglio_library::materials::Resolution;
 use taglio_library::prefs::{PreferenceBackups, Preferences, Section, Theme};
 use taglio_library::support::{Identity, Redactor, SupportPreview, SystemInfo};
-use taglio_library::updates::{self, UpdateStatus};
 
 pub const LICENCES: &str = include_str!("../../../docs/licences.md");
 const GUIDE_EN: &str = include_str!("../../../docs/user-guide.md");
 const GUIDE_IT: &str = include_str!("../../../docs/guida-utente.md");
-/// Hexadecimal Ed25519 key of whoever publishes updates; set when an official build is made.
-const UPDATE_KEY: Option<&str> = option_env!("TAGLIO_UPDATE_KEY");
 
 #[derive(Default)]
 pub struct Draft {
@@ -35,7 +32,6 @@ pub struct Draft {
     clash: Option<(String, Chord, Vec<String>)>,
     profile: Option<GcodeProfile>,
     profile_json: String,
-    update: Option<Result<UpdateStatus, String>>,
     backups: Option<Vec<taglio_library::prefs::PreferenceBackup>>,
     bundle: Option<Bundle>,
 }
@@ -529,7 +525,7 @@ pub fn settings(tab: &mut usize, a: &mut App, ui: &mut Ui) -> bool {
         3 => keys(a, ui),
         4 => gcode(a, ui),
         5 => backup(a, ui),
-        6 => update(a, ui),
+        6 => crate::update::settings(a, ui),
         _ => bridge(a, ui),
     }
     if show_buttons(ui, &[(tr("close", "Close"), true)]).is_some() {
@@ -984,95 +980,6 @@ fn adopt(a: &mut App, p: Preferences) {
     a.apply_theme();
     a.reload_fonts();
     a.persist();
-}
-fn key() -> Option<[u8; 32]> {
-    let t = UPDATE_KEY?;
-    let mut out = [0; 32];
-    if t.len() != 64 || !t.is_ascii() {
-        return None;
-    }
-    for (i, o) in out.iter_mut().enumerate() {
-        *o = u8::from_str_radix(&t[2 * i..2 * i + 2], 16).ok()?;
-    }
-    Some(out)
-}
-/// Uses the system's curl, so that no network code runs unless the user asks for it.
-fn fetch(url: &str) -> Result<Vec<u8>, String> {
-    if !url.starts_with("https://") {
-        return Err(tr("update-https", "The address must begin with https://").into_owned());
-    }
-    let o = std::process::Command::new("curl")
-        .args([
-            "-fsS",
-            "--proto",
-            "=https",
-            "--proto-redir",
-            "=https",
-            "-L",
-            "--max-time",
-            "20",
-            "--max-filesize",
-            "1000000",
-            "-A",
-            "taglio",
-            "--url",
-            url,
-        ])
-        .output()
-        .map_err(|e| format!("curl: {e}"))?;
-    if o.status.success() { Ok(o.stdout) } else { Err(String::from_utf8_lossy(&o.stderr).trim().to_owned()) }
-}
-fn update(a: &mut App, ui: &mut Ui) {
-    ui.label(format!("{} {}", tr("version", "Version"), env!("CARGO_PKG_VERSION")));
-    let Some(k) = key() else {
-        ui.label(tr(
-            "update-none",
-            "This build has no update source: it contains no key to check the origin of an update. Install new versions by hand.",
-        ));
-        return;
-    };
-    ui.checkbox(&mut a.prefs.general.check_for_updates, tr("update-allow", "Allow Taglio to ask for updates when I press the button"));
-    let mut url = a.prefs.general.update_url.clone().unwrap_or_default();
-    if ui.add(egui::TextEdit::singleline(&mut url).hint_text("https://…").desired_width(400.0)).changed() {
-        a.prefs.general.update_url = (!url.is_empty()).then(|| url.clone());
-    }
-    if ui
-        .add_enabled(
-            a.prefs.general.check_for_updates && !url.is_empty() && !a.busy("update"),
-            egui::Button::new(tr("update-check", "Check now")),
-        )
-        .clicked()
-    {
-        a.spawn(&tr("job-update", "Checking for updates"), "update", move |_| {
-            let r = fetch(&url).and_then(|m| Ok((m, fetch(&format!("{url}.sig"))?))).and_then(|(m, s)| {
-                updates::check(env!("CARGO_PKG_VERSION"), &m, &s, &k, clock(), (std::env::consts::OS, std::env::consts::ARCH), false)
-                    .map_err(|e| e.to_string())
-            });
-            Box::new(move |a| a.panel.settings.update = Some(r))
-        });
-    }
-    match &a.panel.settings.update {
-        Some(Ok(UpdateStatus::UpToDate)) => {
-            ui.colored_label(theme::SAFE, tr("update-current", "You have the newest version."));
-        }
-        Some(Ok(UpdateStatus::Available { version, notes, download, .. })) => {
-            ui.strong(format!("{} {}.{}.{}", tr("update-new", "New version"), version.major, version.minor, version.patch));
-            ui.label(notes);
-            match download {
-                Some(d) => {
-                    ui.hyperlink_to(tr("update-download", "Open the download in the browser"), &d.url);
-                    ui.weak(format!("SHA-256 {}", d.sha256));
-                }
-                None => {
-                    ui.label(tr("update-no-file", "There is no file for this system."));
-                }
-            }
-        }
-        Some(Err(e)) => {
-            ui.colored_label(theme::DANGER, e);
-        }
-        None => {}
-    }
 }
 // ----- bridge
 fn bridge(a: &mut App, ui: &mut Ui) {

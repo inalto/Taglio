@@ -1,7 +1,7 @@
 //! Signed update information.
 //!
-//! The caller downloads the manifest and its detached ed25519 signature, from an address the user
-//! configured, and shows the result. Nothing is downloaded or installed here.
+//! The caller downloads the manifest and its detached ed25519 signature and shows the result.
+//! Nothing is downloaded or installed here. `examples/release.rs` writes and signs manifests.
 use crate::{LibraryError, Result, Time};
 use serde::{Deserialize, Serialize};
 use std::cmp::Ordering;
@@ -107,6 +107,18 @@ pub enum UpdateStatus {
 fn invalid(m: &str) -> LibraryError {
     LibraryError::Invalid(format!("the update information was rejected: {m}"))
 }
+/// Reads a key written as 64 hexadecimal digits.
+pub fn public_key(text: &str) -> Option<[u8; 32]> {
+    let t = text.trim();
+    let mut out = [0; 32];
+    if t.len() != 64 || !t.is_ascii() {
+        return None;
+    }
+    for (i, o) in out.iter_mut().enumerate() {
+        *o = u8::from_str_radix(&t[2 * i..2 * i + 2], 16).ok()?;
+    }
+    Some(out)
+}
 /// Accepts the 64 raw bytes or their hexadecimal text.
 fn signature(b: &[u8]) -> Option<[u8; 64]> {
     if let Ok(raw) = b.try_into() {
@@ -162,11 +174,13 @@ pub fn check(
     let download = m.downloads.into_iter().find(|d| d.os == os && d.arch == arch);
     Ok(UpdateStatus::Available { version: new, published: m.published, notes: m.notes, notes_url: m.notes_url, download })
 }
-/// For a file the user downloaded: compare it with the signed manifest.
+/// Compares a downloaded file with the signed manifest.
 pub fn matches(d: &Download, file: &[u8]) -> bool {
+    file.len() as u64 == d.size && sha256(file).eq_ignore_ascii_case(&d.sha256)
+}
+pub fn sha256(b: &[u8]) -> String {
     use sha2::{Digest, Sha256};
-    let h: String = Sha256::digest(file).iter().map(|b| format!("{b:02x}")).collect();
-    file.len() as u64 == d.size && h.eq_ignore_ascii_case(&d.sha256)
+    Sha256::digest(b).iter().map(|b| format!("{b:02x}")).collect()
 }
 
 #[cfg(test)]

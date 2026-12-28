@@ -3,7 +3,7 @@
 Desktop program for designing artwork and running laser cutters and engravers, written in Rust for Windows, macOS and
 Linux. Independent, clean-room work: no code, artwork, texts or file formats of other products are used.
 
-**State: 0.1.0, not tried on any real machine.** All device support was tested against the built-in simulator only.
+**State: 0.2.0, not tried on any real machine.** All device support was tested against the built-in simulator only.
 Proprietary controllers (Ruida, Trocen, EZCad and others) and proprietary project files are not supported, and the program
 says so. Before the first real job read [docs/safety-model.md](docs/safety-model.md); never leave a laser unattended.
 

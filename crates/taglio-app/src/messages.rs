@@ -9,6 +9,8 @@ const fn msg(key: &'static str, english: &'static str) -> (&'static str, &'stati
 }
 /// `%1`, `%2`, … stand for names and numbers.
 const MESSAGES: &[(&str, &str)] = &[
+    msg("msg-update-rejected", "the update information was rejected: %1"),
+    msg("msg-update-file", "the downloaded file is not the published one; it was not installed"),
     msg("msg-empty-selection", "Only the selection is to be output, but nothing is selected"),
     msg("msg-empty-selection-fix", "Select artwork or turn off \"selected only\""),
     msg("msg-unassigned", "'%1' has no operation and will not be output"),

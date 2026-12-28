@@ -20,6 +20,7 @@ pub mod settings;
 pub mod textures;
 pub mod theme;
 pub mod tools;
+pub mod update;
 
 use app::App;
 use eframe::egui;
@@ -141,6 +142,11 @@ impl eframe::App for Shell {
     }
     fn on_exit(&mut self) {
         self.app.persist();
+        if let Some(mut c) = self.app.updates.at_exit.take()
+            && let Err(e) = c.spawn()
+        {
+            rfd::MessageDialog::new().set_level(rfd::MessageLevel::Error).set_title("Taglio").set_description(e.to_string()).show();
+        }
     }
 }
 impl Shell {
@@ -225,6 +231,7 @@ pub fn run() -> eframe::Result {
         options,
         Box::new(move |cc| {
             let mut app = App::new(&cc.egui_ctx, dirs);
+            app.updates.automatic = !(args.smoke || args.screenshot.is_some());
             cc.egui_ctx.request_repaint_after(Duration::from_millis(100));
             for f in &args.files {
                 app.open(f.clone());

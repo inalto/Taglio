@@ -290,3 +290,44 @@ fn lens_correction_and_rotary_view() {
     assert!(s.app.editor.project().shapes.len() >= 9);
     s.picture("lens-pattern");
 }
+#[test]
+fn a_new_version_is_offered_but_not_while_connected() {
+    use taglio_library::updates::{Download, UpdateStatus};
+    let mut s = Screen::new("en");
+    s.app.dialog = None;
+    assert!(!s.app.updates.automatic && !s.app.busy("update"), "tests must not use the network");
+    s.app.updates.status = Some(Ok(UpdateStatus::Available {
+        version: "9.8.7".parse().unwrap(),
+        published: taglio_app::app::clock(),
+        notes: "Better in every way.".into(),
+        notes_url: None,
+        download: Some(Download {
+            os: "".into(),
+            arch: "".into(),
+            url: "https://example.org/x".into(),
+            size: 5_000_000,
+            sha256: "".into(),
+        }),
+    }));
+    s.click("New version 9.8.7");
+    assert!(matches!(s.app.dialog, Some(Dialog::Update)));
+    s.picture("update");
+    // The test program was not installed, so there must be no button that cannot work.
+    assert!(s.nodes.iter().any(|n| n.0.starts_with("This copy was not installed")));
+    assert!(!s.nodes.iter().any(|n| n.0 == "Install and restart"));
+    s.click("Later");
+    assert!(s.app.dialog.is_none());
+    s.click("New version 9.8.7");
+    taglio_app::settings::add_simulator(&mut s.app);
+    s.app.dialog = None;
+    s.click("Connect");
+    s.until("the connection", |a| a.machine.snap.as_ref().is_some_and(|s| s.state == State::Ready));
+    // Setting up the simulator changed the project, so that question comes first.
+    s.app.guard(taglio_app::app::After::Restart);
+    assert!(matches!(s.app.dialog, Some(Dialog::Unsaved(_))));
+    s.frames(2);
+    s.click("Discard changes");
+    s.frames(2);
+    assert!(!s.app.quitting && matches!(s.app.dialog, Some(Dialog::Update)));
+    assert!(s.nodes.iter().any(|n| n.0.starts_with("Disconnect the machine")));
+}

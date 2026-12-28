@@ -72,6 +72,7 @@ pub enum Dialog {
     Settings(usize),
     Support(crate::settings::SupportDialog),
     About,
+    Update,
     /// Text in simple Markdown.
     Doc(&'static str),
 }
@@ -106,7 +107,7 @@ pub fn show(a: &mut App) {
     let keep = r.inner
         && !(r.should_close()
             && d.closes_with_escape()
-            && matches!(d, Dialog::Doc(_) | Dialog::About | Dialog::Report { .. } | Dialog::Problems));
+            && matches!(d, Dialog::Doc(_) | Dialog::About | Dialog::Update | Dialog::Report { .. } | Dialog::Problems));
     if keep && a.dialog.is_none() {
         a.dialog = Some(d);
     }
@@ -173,6 +174,11 @@ fn body(d: &mut Dialog, a: &mut App, ui: &mut Ui) -> bool {
             }
         }
         Dialog::Recovery(list) => recovery(list, a, ui),
+        Dialog::Update => {
+            heading(ui, tr("set-updates", "Updates"));
+            crate::update::details(a, ui);
+            buttons(ui, &[(tr("update-later", "Later"), true)]).is_none()
+        }
         Dialog::Welcome => {
             heading(ui, tr("welcome", "Welcome to Taglio"));
             ui.label(tr("welcome-text", "Choose how you want to begin. You can change everything later under Laser > Devices."));
