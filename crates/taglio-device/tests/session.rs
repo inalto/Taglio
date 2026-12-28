@@ -788,7 +788,8 @@ fn tcp_session_against_the_server() {
     server.join().unwrap().unwrap();
 }
 /// The real serial driver against a pseudo-terminal with the simulated machine at its other end.
-#[cfg(unix)]
+/// Not on macOS, whose pseudo-terminals fail when a speed is set.
+#[cfg(target_os = "linux")]
 #[test]
 fn serial_session_over_a_pseudo_terminal() {
     use serialport::SerialPort;
@@ -798,9 +799,11 @@ fn serial_session_over_a_pseudo_terminal() {
     let port = near.name().unwrap();
     d.connection = Connection::Serial { port, baud: 115_200, dtr: false, flow_control: false };
     d.limits.rapid_speed = 2000.0;
-    // Kept open and not exclusive, so that the terminal survives until the session has opened it.
+    // Kept open as a plain file without a lock, so that the terminal survives until the session has opened it.
     let mut near = near;
     near.set_exclusive(false).unwrap();
+    let _kept = std::fs::File::open(near.name().unwrap()).unwrap();
+    drop(near);
     let sim = Simulator::new_real_time(SimConfig::for_device(&d, SimDialect::Grbl), FaultPlan::default());
     let stop = Arc::new(AtomicBool::new(false));
     let machine = std::thread::spawn({

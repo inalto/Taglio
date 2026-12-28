@@ -45,7 +45,7 @@ fn send_command() {
     let (_server, rx) = BridgeServer::start(&dirs.bridge_file(), BridgeOptions::default()).unwrap();
     let o = send(&file);
     assert!(o.status.success(), "{}", String::from_utf8_lossy(&o.stderr));
-    assert!(received(&rx).0 == 3);
+    assert_eq!(received(&rx).0, 3);
     assert_eq!(send(&dir.path().join("missing.svg")).status.code(), Some(1));
 }
 #[test]

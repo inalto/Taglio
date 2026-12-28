@@ -50,7 +50,43 @@ impl Translator for Svg {
 fn fonts() -> &'static usvg::FontdbResolver {
     // Scanning the font folders takes a moment; do it once and only when text is found.
     static FONTS: OnceLock<usvg::FontdbResolver> = OnceLock::new();
-    FONTS.get_or_init(usvg::FontdbResolver::system)
+    FONTS.get_or_init(|| {
+        usvg::FontdbResolver::new(|| {
+            let mut db = usvg::fontdb::Database::new();
+            db.load_system_fonts();
+            stand_ins(&mut db);
+            db
+        })
+    })
+}
+/// The general families stand for Windows fonts at first, also where these are missing, and text in a font
+/// that is not installed would then disappear.
+fn stand_ins(db: &mut usvg::fontdb::Database) {
+    use usvg::fontdb::{Family, Style};
+    const SERIF: &[&str] = &["Times New Roman", "Times", "Liberation Serif", "Nimbus Roman", "DejaVu Serif", "Noto Serif"];
+    const SANS: &[&str] = &["Arial", "Helvetica", "Liberation Sans", "Nimbus Sans", "DejaVu Sans", "Noto Sans", "Cantarell"];
+    const MONO: &[&str] = &["Courier New", "Courier", "Liberation Mono", "Nimbus Mono PS", "DejaVu Sans Mono", "Noto Sans Mono"];
+    let missing = |f: Family<'_>| {
+        let name = db.family_name(&f);
+        !db.faces().any(|x| x.families.iter().any(|n| n.0 == name))
+    };
+    let find = |list: &[&str]| {
+        let has = |name: &str| db.faces().any(|x| x.style == Style::Normal && x.families.iter().any(|n| n.0 == name));
+        list.iter().find(|n| has(n)).map(|n| (*n).to_owned())
+    };
+    let any = || find(SERIF).or_else(|| find(SANS)).or_else(|| db.faces().next().map(|f| f.families[0].0.clone()));
+    let serif = missing(Family::Serif).then(any).flatten();
+    let sans = missing(Family::SansSerif).then(|| find(SANS).or_else(any)).flatten();
+    let mono = missing(Family::Monospace).then(|| find(MONO).or_else(any)).flatten();
+    if let Some(n) = serif {
+        db.set_serif_family(n);
+    }
+    if let Some(n) = sans {
+        db.set_sans_serif_family(n);
+    }
+    if let Some(n) = mono {
+        db.set_monospace_family(n);
+    }
 }
 /// Unpack SVGZ with a size limit.
 fn text(bytes: &[u8]) -> Result<String> {

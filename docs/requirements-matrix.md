@@ -70,7 +70,7 @@ Short names: `doc` = taglio-document, `geo` = taglio-geometry, `plan` = taglio-p
 | FR-G05 CAM output | tested | dev `gcode` | dev `gcode`; S1 | |
 | FR-G06 Printing | implemented | app `dialogs`, io `pdf` | io `pdf` | Makes a PDF and hands it to the system's print command |
 | FR-H01 Profiles | tested | dev `adapters`, app `settings` | `device_profiles_round_trip`, `identifying_moves_nothing` | Discovery never ran with a real board |
-| FR-H02 Connections | partial | dev `transport` | `tcp_session_against_the_server`, `serial_session_over_a_pseudo_terminal` (macOS, Linux), `http_sign_in` | Serial was tested over a pseudo-terminal, never with a real port. HTTP signs in with the Basic scheme; there is no TLS |
+| FR-H02 Connections | partial | dev `transport` | `tcp_session_against_the_server`, `serial_session_over_a_pseudo_terminal` (Linux), `http_sign_in` | Serial was tested over a pseudo-terminal on Linux only, never with a real port. HTTP signs in with the Basic scheme; there is no TLS |
 | FR-H03 Protocol families | partial | dev `adapters` | `every_dialect_reproduces_the_plan` | GRBL, GRBL-M3, FluidNC, Marlin, Smoothieware, LinuxCNC files and custom G-code. The other families are unsupported, see [unknowns](unknowns.md) |
 | FR-H04 Support matrix | tested | dev `adapters` | `registry_is_honest`; S7 | [support-matrix.md](support-matrix.md) |
 | FR-H05 Job lifecycle | tested | dev `session` | dev `session`; S4 | |

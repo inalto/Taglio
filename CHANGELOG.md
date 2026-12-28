@@ -16,6 +16,7 @@ not available, and [docs/milestones.md](docs/milestones.md) for how it was check
 - Rotary in steps on the Z axis with cylinder correction, and a view of the artwork on the object.
 - Guided correction of the lens field for galvo heads that take G-code; delays, frequency and pulse length in G-code profiles.
 - Jobs on the memory card of Marlin boards; sign-in for HTTP connections.
+- SVG text in a font that is not installed is imported with another font instead of being left out.
 - Extension for Inkscape; untested macro for CorelDRAW; `taglio --send FILE` for other programs.
 - English and Italian; 30 more languages for menus and common words. No translation was reviewed by a native speaker.
 
