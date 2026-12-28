@@ -17,6 +17,14 @@ else
     install -Dm644 "$here/taglio-mime.xml" "$share/mime/packages/taglio.xml"
     install -Dm644 "$here/taglio.png" "$share/icons/hicolor/256x256/apps/taglio.png"
 fi
+# Every desktop has these; small server or container systems may not.
+if [ "${1:-}" != "--remove" ]; then
+    PATH=$PATH:/sbin:/usr/sbin
+    have=$(ldconfig -p 2>/dev/null || true)
+    for l in libxkbcommon.so.0 libxkbcommon-x11.so.0 libX11.so.6 libwayland-client.so.0; do
+        case $have in *"$l"*) ;; *) echo "Missing library: $l. Without it Taglio may not open its window (Debian, Ubuntu: libxkbcommon0 libxkbcommon-x11-0 libx11-6 libwayland-client0)." ;; esac
+    done
+fi
 command -v update-desktop-database >/dev/null && update-desktop-database "$share/applications" || true
 command -v update-mime-database >/dev/null && update-mime-database "$share/mime" || true
 [ "${1:-}" = "--remove" ] || echo "Installed: $prefix/bin/taglio. For USB machines your user must be in the group dialout (Debian, Ubuntu, Fedora) or uucp (Arch)."

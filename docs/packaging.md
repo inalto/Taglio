@@ -12,7 +12,8 @@ Each script builds the release programs and writes to `dist`. Build on the syste
 Nothing is signed with a certificate. Windows SmartScreen and macOS Gatekeeper therefore warn about downloaded copies.
 Before you publish, sign with your own certificates (see the comments in the scripts).
 
-The Linux program needs at least the glibc of the build system, a Vulkan or OpenGL ES driver, and X11 or Wayland.
+The Linux program needs at least the glibc of the build system, a Vulkan or OpenGL ES driver, and X11 or Wayland
+with `libxkbcommon` (for X11 also `libxkbcommon-x11` and `libX11`). Every desktop system has them; `install.sh` names what is missing.
 Serial ports need membership in the group `dialout` (Debian, Ubuntu, Fedora) or `uucp` (Arch).
 
 A file `portable.txt` beside the program turns on portable mode: settings then go to the folder `taglio-data` next to it. Removing the program never

@@ -17,3 +17,14 @@ No phase was checked on a physical machine.
 
 Full parity with the scope of the specification is **not** reached. The [requirements matrix](requirements-matrix.md) lists
 every gap.
+
+## Runs on the three systems, 28 December 2026
+
+| System | Tests | Program and package |
+| --- | --- | --- |
+| Windows 11, x86-64, Rust 1.100 | 445 passed | Window opened; ZIP installed for one user, started, removed again |
+| macOS, Apple M2, Rust 1.101 | 446 passed | Interface drawn with Metal without a window; DMG mounted, signature (ad hoc) and command-line parts checked. **The window itself was not seen**: only remote access without a desktop session was available |
+| @LINUX@ |
+
+`cargo fmt`, `cargo clippy -D warnings`, `cargo deny check` and `tools/strings.py --check` pass. One timing test is ignored on
+purpose. Two unmaintained dependencies are accepted with a reason in `deny.toml`.
