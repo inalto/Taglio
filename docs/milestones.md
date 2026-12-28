@@ -24,7 +24,7 @@ every gap.
 | --- | --- | --- |
 | Windows 11, x86-64, Rust 1.100 | 445 passed | Window opened; ZIP installed for one user, started, removed again |
 | macOS, Apple M2, Rust 1.101 | 446 passed | Interface drawn with Metal without a window; DMG mounted, signature (ad hoc) and command-line parts checked. **The window itself was not seen**: only remote access without a desktop session was available |
-| @LINUX@ |
+| AlmaLinux 9.9, x86-64, Rust 1.99.1 | 446 passed | Archive installed under a private prefix, started on a virtual screen (X11), removed again. An earlier build of the same day also opened its window on Ubuntu 22.04 (Wayland, WSL). Needs glibc 2.34 |
 
 `cargo fmt`, `cargo clippy -D warnings`, `cargo deny check` and `tools/strings.py --check` pass. One timing test is ignored on
 purpose. Two unmaintained dependencies are accepted with a reason in `deny.toml`.
