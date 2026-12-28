@@ -175,3 +175,18 @@ fn json_round_trip_and_hash() {
     assert_eq!(p, **e.project());
     assert_eq!(p.plan_hash(), e.project().plan_hash());
 }
+#[test]
+fn copies_of_converted_images_keep_the_original_picture() {
+    let mut p = Project::new(100., 100.);
+    let id = p.add_resource(Resource::new("photo.png", None, vec![1, 2, 3]));
+    let mut s = Shape::new(ShapeKind::Rect { width: 10., height: 10., radius: 0. }, None);
+    s.backup = Some(Box::new(ShapeKind::Bitmap(BitmapShape { image: id, width: 10., height: 10., settings: Default::default(), mask: None, crop: None })));
+    let mut e = Editor::new(p);
+    e.add(s).unwrap();
+    e.select_all();
+    let clip = e.copy();
+    let mut other = Editor::new(Project::new(100., 100.));
+    other.paste(&clip, 0., 0.).unwrap();
+    let Some(ShapeKind::Bitmap(b)) = other.project().shapes[0].backup.as_deref() else { panic!() };
+    assert_eq!(other.project().resources[&b.image].bytes[..], [1, 2, 3]);
+}

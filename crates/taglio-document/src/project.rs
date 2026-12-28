@@ -332,14 +332,31 @@ impl Project {
         id
     }
     pub fn used_resources(&self) -> std::collections::BTreeSet<ResourceId> {
-        let mut out = std::collections::BTreeSet::new();
-        for s in &self.shapes {
-            s.walk(&mut |s| match &s.kind {
-                ShapeKind::Bitmap(b) => { out.insert(b.image); }
-                ShapeKind::Model(m) => { out.insert(m.source); }
-                _ => {}
-            });
+        // Conversion backups count too: restoring one needs its picture.
+        fn collect(k: &ShapeKind, out: &mut std::collections::BTreeSet<ResourceId>) {
+            let children = match k {
+                ShapeKind::Bitmap(b) => {
+                    out.insert(b.image);
+                    return;
+                }
+                ShapeKind::Model(m) => {
+                    out.insert(m.source);
+                    return;
+                }
+                ShapeKind::Group { children } => children,
+                ShapeKind::Array(a) => &a.source,
+                _ => return,
+            };
+            children.iter().for_each(|c| shape(c, out));
         }
+        fn shape(s: &Shape, out: &mut std::collections::BTreeSet<ResourceId>) {
+            collect(&s.kind, out);
+            if let Some(b) = &s.backup {
+                collect(b, out);
+            }
+        }
+        let mut out = std::collections::BTreeSet::new();
+        self.shapes.iter().for_each(|s| shape(s, &mut out));
         out
     }
     pub fn missing_resources(&self) -> Vec<(ResourceId, &Resource)> {
