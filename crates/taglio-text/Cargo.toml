@@ -14,7 +14,8 @@ serde_json.workspace = true
 thiserror.workspace = true
 ttf-parser = "0.25.1"
 fontdb = "0.24.0"
-rxing = { version = "0.9.4", default-features = false }
+# The image-free parts only: `image` would clash with the version used by the workspace.
+rxing = { version = "0.9.4", default-features = false, features = ["encoders", "decoders", "encoding_rs", "aztec", "datamatrix", "oned", "pdf417", "qrcode"] }
 chrono.workspace = true
 csv.workspace = true
 [dev-dependencies]

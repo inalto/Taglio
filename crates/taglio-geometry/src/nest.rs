@@ -71,7 +71,7 @@ fn mask(p: &PathData, rot: f64, grow: f64, cell: f64) -> Option<Mask> {
                     ((p.y > y) != (q.y > y)).then(|| p.x + (y - p.y) / (q.y - p.y) * (q.x - p.x))
                 }).collect();
                 xs.sort_by(f64::total_cmp);
-                row.extend(xs.chunks_exact(2).map(|c| (c[0], c[1])));
+                row.extend(xs.as_chunks::<2>().0.iter().map(|c| (c[0], c[1])));
             }
             for i in 0..n {
                 let (p, q) = (o[i], o[(i + 1) % n]);

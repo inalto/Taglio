@@ -132,15 +132,12 @@ impl Segment {
                 out.push(b);
             }
             Segment::Cubic { c1, c2 } => {
-                let start = out.len();
-                kurbo::flatten([PathEl::MoveTo(a), PathEl::CurveTo(c1, c2, b)], tol, |el| {
-                    if let PathEl::LineTo(p) = el {
-                        out.push(p);
-                    }
-                });
-                if out.len() == start {
-                    out.push(b);
-                }
+                // Equal parameter steps, whose chord error is bounded by the second differences. Libraries
+                // that place points by curvature divide by zero on some curves with inflections.
+                let bend = (a.to_vec2() - c1.to_vec2() * 2.0 + c2.to_vec2()).hypot().max((c1.to_vec2() - c2.to_vec2() * 2.0 + b.to_vec2()).hypot());
+                let n = (0.75 * bend / tol.max(1e-9)).sqrt().ceil().clamp(1.0, 100_000.0) as usize;
+                out.extend((1..n).map(|i| self.eval(a, b, i as f64 / n as f64)));
+                out.push(b);
             }
         }
     }

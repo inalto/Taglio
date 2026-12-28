@@ -34,7 +34,7 @@ pub fn scan_spans(polys: &[Vec<Point>], step: f64) -> (i64, Vec<Vec<(f64, f64)>>
     }
     let rows = rows.into_iter().map(|mut r| {
         r.sort_by(f64::total_cmp);
-        r.chunks_exact(2).map(|c| (c[0], c[1])).filter(|s| s.1 - s.0 > 1e-6).collect()
+        r.as_chunks::<2>().0.iter().map(|c| (c[0], c[1])).filter(|s| s.1 - s.0 > 1e-6).collect()
     }).collect();
     (k0, rows)
 }
@@ -164,7 +164,7 @@ pub fn rings(b: &mut Builder, p: &Project, dev: &DeviceProfile, op: &Operation, 
         let shape = s.first().map(|i| i.shape.id).unwrap_or_else(|| ShapeId::from_name("empty"));
         let mut ring = 0u32;
         while !cur.is_empty() && l.max_rings.is_none_or(|m| ring < m) {
-            if ring % 16 == 0 {
+            if ring.is_multiple_of(16) {
                 b.tick(&format!("Offset fill of {}", op.name), 0.3)?;
             }
             let mut path = regions_to_path(&cur);

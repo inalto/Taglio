@@ -41,15 +41,10 @@ pub enum StartMode {
     UserOrigin,
 }
 /// Nine reference points, column and row 0..=2 from the bottom-left.
-#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize)]
+#[derive(Debug, Clone, Copy, Default, PartialEq, Eq, Serialize, Deserialize)]
 pub struct Anchor {
     pub col: u8,
     pub row: u8,
-}
-impl Default for Anchor {
-    fn default() -> Self {
-        Self { col: 0, row: 0 }
-    }
 }
 impl Anchor {
     pub const CENTER: Self = Self { col: 1, row: 1 };

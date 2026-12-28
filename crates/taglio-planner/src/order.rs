@@ -58,10 +58,11 @@ pub struct Rules {
     pub choose_direction: bool,
     pub heat: f64,
 }
+type Entry = (usize, Point, bool);
 /// Uniform grid of entry points with removal.
 struct Grid {
     cell: f64,
-    map: BTreeMap<(i64, i64), Vec<(usize, Point, bool)>>,
+    map: BTreeMap<(i64, i64), Vec<Entry>>,
     lo: (i64, i64),
     hi: (i64, i64),
 }

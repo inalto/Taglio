@@ -86,8 +86,8 @@ fn group_ungroup_keeps_positions() {
     e.transform_selection(Affine::translate((5., 5.)), "Move", None).unwrap();
     assert_eq!(e.project().find(id).unwrap().children().len(), 2);
     e.ungroup().unwrap();
-    for i in 0..2 {
-        assert!((b(&e, i).x0 - want[i].x0 - 5.).abs() < 1e-9);
+    for (i, w) in want.iter().enumerate() {
+        assert!((b(&e, i).x0 - w.x0 - 5.).abs() < 1e-9);
     }
 }
 #[test]

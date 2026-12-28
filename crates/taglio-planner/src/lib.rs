@@ -150,7 +150,9 @@ pub fn plan(input: &PlanInput, progress: Progress) -> Result<ToolpathPlan, PlanE
             let block = |pass: u32| Block {
                 operation: op.id, operation_name: op.name.clone(), color: op.color, layer: li, pass, speed: layer.speed.0,
                 z: layer.z_offset.0 - layer.z_step.0 * pass as f64, air_assist: layer.air_assist,
-                variable_power: dev.can(Capability::VariablePower) && layer.mode != ProcessMode::Image, source: layer.source.clone(),
+                // Also for images: with constant power a lost connection would leave the beam on while
+                // the machine stands still.
+                variable_power: dev.can(Capability::VariablePower), source: layer.source.clone(),
             };
             match layer.mode {
                 ProcessMode::Line => vector::cut(&mut b, p, dev, op, layer, &items, &block)?,
@@ -199,7 +201,7 @@ pub fn plan(input: &PlanInput, progress: Progress) -> Result<ToolpathPlan, PlanE
     }
     b.tick("Estimating time", 0.98)?;
     let (times, stats) = time::estimate(start, &b.moves, &b.blocks, &dev.limits);
-    b.diags.sort_by(|x, y| y.severity.cmp(&x.severity));
+    b.diags.sort_by_key(|d| std::cmp::Reverse(d.severity));
     let mut out = ToolpathPlan {
         start, moves: b.moves, blocks: b.blocks, diagnostics: b.diags, stats, times, bounds: beam, travel_bounds: travel, placement: b.m, relative,
         project_hash: p.plan_hash(), device: Some(dev.id), device_hash: content_hash(dev), plan_hash: String::new(),

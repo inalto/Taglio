@@ -65,3 +65,27 @@ fn degenerate_inputs_do_not_panic() {
     let huge = PathData::rect(Rect::new(-1e6, -1e6, 1e6, 1e6), 1e5);
     assert!(huge.contours[0].signed_area() > 3.9e12);
 }
+
+#[test]
+fn flattening_an_inflected_curve_stays_finite() {
+    let (a, b) = (Point::new(-15.0, 1.0), Point::new(-14.0, -1.0));
+    let s = Segment::Cubic { c1: Point::new(-13.861928812542303, 1.0), c2: Point::new(-15.138071187457697, -1.0) };
+    for tol in [0.001, 0.01, 0.1] {
+        let mut v = vec![];
+        s.flatten_into(a, b, tol, &mut v);
+        assert!(v.iter().all(|p| p.is_finite()) && *v.last().unwrap() == b);
+    }
+}
+proptest! {
+    #[test]
+    fn flattened_curves_stay_within_the_tolerance(a in pt(), b in pt(), c1 in pt(), c2 in pt(), tol in 0.01..1.0f64) {
+        let s = Segment::Cubic { c1, c2 };
+        let mut v = vec![a];
+        s.flatten_into(a, b, tol, &mut v);
+        let n = v.len() - 1;
+        for i in 0..n {
+            let t = (i as f64 + 0.5) / n as f64;
+            prop_assert!(s.eval(a, b, t).distance(v[i].lerp(v[i + 1], 0.5)) <= tol * 1.0001);
+        }
+    }
+}

@@ -77,11 +77,10 @@ pub fn segment_to_curve(c: &mut Contour, seg: usize) -> Result<()> {
         c.nodes[seg].seg = Segment::Cubic { c1: cs[0].0, c2: cs[0].1 };
     } else {
         // An arc may need several curves.
-        let mut next = c.next_id().0;
+        let first = c.next_id().0;
         c.nodes[seg].seg = Segment::Cubic { c1: cs[0].0, c2: cs[0].1 };
         for k in 1..cs.len() {
-            c.nodes.insert(seg + k, Node { id: NodeId(next), p: cs[k - 1].2, smooth: true, seg: Segment::Cubic { c1: cs[k].0, c2: cs[k].1 } });
-            next += 1;
+            c.nodes.insert(seg + k, Node { id: NodeId(first + k as u32 - 1), p: cs[k - 1].2, smooth: true, seg: Segment::Cubic { c1: cs[k].0, c2: cs[k].1 } });
         }
     }
     Ok(())
