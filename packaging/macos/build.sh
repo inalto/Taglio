@@ -2,8 +2,10 @@
 # Makes dist/Taglio-<version>-macos-<arch>.dmg.
 #   SIGN="Developer ID Application: …" packaging/macos/build.sh
 # Without SIGN the program is signed ad hoc: it runs here, but on other Macs the user must allow it under
-# System Settings > Privacy & Security. To publish it, sign it and run `xcrun notarytool submit … --wait`
-# and `xcrun stapler staple …` with your own Apple account.
+# System Settings > Privacy & Security. SIGN="Developer ID Application" is enough if there is only one.
+# NOTARY=<profile> also sends it to Apple and staples the answer. Make the profile once with
+#   xcrun notarytool store-credentials <profile>
+# Over SSH the keychain is locked; use packaging/macos/sign.sh, which asks for its password.
 set -eu
 cd "$(dirname "$0")/../.."
 export MACOSX_DEPLOYMENT_TARGET=11.0
@@ -24,7 +26,8 @@ iconutil -c icns -o "$app/Contents/Resources/taglio.icns" "$stage/icon.iconset"
 rm -r "$stage/icon.iconset"
 cp -r samples docs LICENSE-MIT LICENSE-APACHE "$app/Contents/Resources/"
 if [ -n "${SIGN:-}" ]; then
-    codesign --force --options runtime --timestamp --sign "$SIGN" "$app/Contents/MacOS/taglio-sim" "$app"
+    codesign --force --options runtime --timestamp --sign "$SIGN" "$app/Contents/MacOS/taglio-sim"
+    codesign --force --options runtime --timestamp --entitlements packaging/macos/entitlements.plist --sign "$SIGN" "$app"
 else
     codesign --force --sign - "$app/Contents/MacOS/taglio-sim"
     codesign --force --sign - "$app"
@@ -34,4 +37,12 @@ ln -s /Applications "$stage/Applications"
 dmg=dist/Taglio-$version-macos-$(uname -m).dmg
 rm -f "$dmg"
 hdiutil create -quiet -volname Taglio -srcfolder "$stage" -format UDZO "$dmg"
+if [ -n "${SIGN:-}" ]; then
+    codesign --force --timestamp --sign "$SIGN" "$dmg"
+fi
+if [ -n "${SIGN:-}" ] && [ -n "${NOTARY:-}" ]; then
+    xcrun notarytool submit "$dmg" --keychain-profile "$NOTARY" --wait
+    xcrun stapler staple "$dmg"
+    spctl --assess --type open --context context:primary-signature --verbose "$dmg"
+fi
 echo "$dmg"
