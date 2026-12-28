@@ -286,7 +286,8 @@ fn lead(l: &LeadSettings, p: Point, tangent: Vec2, side: f64, entering: bool) ->
 fn safe_lead(l: &LeadSettings, p: Point, tangent: Vec2, side: f64, entering: bool, turn: f64, v: &[Prim], confined: bool) -> (Point, f64) {
     let a = l.angle.0.to_radians();
     let wedge = std::f64::consts::PI - turn;
-    let fits = a < wedge - 0.05 && !(l.kind == LeadKind::Arc && turn > 0.05);
+    // Both leads leave the contour by `a` from the side that the corner takes away.
+    let fits = turn <= 1e-3 || (l.kind == LeadKind::Line && a > turn + 0.05);
     let (mut q, mut bulge) = if fits {
         lead(l, p, tangent, side, entering)
     } else {
