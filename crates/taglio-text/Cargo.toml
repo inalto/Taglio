@@ -14,7 +14,7 @@ serde_json.workspace = true
 thiserror.workspace = true
 ttf-parser = "0.25.1"
 fontdb = "0.24.0"
-rxing = "0.9.4"
+rxing = { version = "0.9.4", default-features = false }
 chrono.workspace = true
 csv.workspace = true
 [dev-dependencies]
