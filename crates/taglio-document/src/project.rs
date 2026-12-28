@@ -86,7 +86,18 @@ pub struct OptimizationSettings {
 }
 impl Default for OptimizationSettings {
     fn default() -> Self {
-        Self { order: vec![OrderRule::Operation], inner_first: true, reduce_travel: true, choose_start: false, choose_direction: false, score_heat: 0.0, remove_overlaps: false, overlap_tolerance: 0.02, curve_tolerance: 0.02, keep_arcs: true }
+        Self {
+            order: vec![OrderRule::Operation],
+            inner_first: true,
+            reduce_travel: true,
+            choose_start: false,
+            choose_direction: false,
+            score_heat: 0.0,
+            remove_overlaps: false,
+            overlap_tolerance: 0.02,
+            curve_tolerance: 0.02,
+            keep_arcs: true,
+        }
     }
 }
 #[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
@@ -179,7 +190,18 @@ pub struct RotarySettings {
 }
 impl Default for RotarySettings {
     fn default() -> Self {
-        Self { enabled: false, kind: RotaryKind::Chuck, axis: Axis::Y, object_diameter: 50.0, roller_diameter: 50.0, units_per_turn: 100.0, mirror: false, taper_diameter: None, cylinder_correction: false, slice: None }
+        Self {
+            enabled: false,
+            kind: RotaryKind::Chuck,
+            axis: Axis::Y,
+            object_diameter: 50.0,
+            roller_diameter: 50.0,
+            units_per_turn: 100.0,
+            mirror: false,
+            taper_diameter: None,
+            cylinder_correction: false,
+            slice: None,
+        }
     }
 }
 #[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
@@ -275,10 +297,29 @@ impl Default for Project {
 impl Project {
     pub fn new(width: f64, height: f64) -> Self {
         Self {
-            schema: SCHEMA_VERSION, id: ProjectId::new(), name: String::new(), workspace: (width, height), units: Default::default(), speed_units: Default::default(),
-            grid: Default::default(), guides: vec![], shapes: vec![], operations: vec![Operation::new(0, ProcessMode::Line)], device: None, job: Default::default(),
-            optimization: Default::default(), material_height: 0.0, print_and_cut: Default::default(), rotary: Default::default(), feeder: Default::default(),
-            repeat: Default::default(), variables: Default::default(), notes: String::new(), show_notes_on_open: false, checklist: vec![], resources: Default::default(),
+            schema: SCHEMA_VERSION,
+            id: ProjectId::new(),
+            name: String::new(),
+            workspace: (width, height),
+            units: Default::default(),
+            speed_units: Default::default(),
+            grid: Default::default(),
+            guides: vec![],
+            shapes: vec![],
+            operations: vec![Operation::new(0, ProcessMode::Line)],
+            device: None,
+            job: Default::default(),
+            optimization: Default::default(),
+            material_height: 0.0,
+            print_and_cut: Default::default(),
+            rotary: Default::default(),
+            feeder: Default::default(),
+            repeat: Default::default(),
+            variables: Default::default(),
+            notes: String::new(),
+            show_notes_on_open: false,
+            checklist: vec![],
+            resources: Default::default(),
         }
     }
     pub fn workspace_rect(&self) -> Rect {
@@ -360,6 +401,17 @@ impl Project {
     }
     /// Hash over everything that can influence a plan.
     pub fn plan_hash(&self) -> String {
-        content_hash(&(&self.shapes, &self.operations, &self.job, &self.optimization, &self.rotary, &self.print_and_cut, &self.variables, &self.resources, self.workspace, self.material_height))
+        content_hash(&(
+            &self.shapes,
+            &self.operations,
+            &self.job,
+            &self.optimization,
+            &self.rotary,
+            &self.print_and_cut,
+            &self.variables,
+            &self.resources,
+            self.workspace,
+            self.material_height,
+        ))
     }
 }

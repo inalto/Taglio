@@ -42,7 +42,8 @@ impl View {
     }
     pub fn frame(&mut self, r: Rect) {
         let (w, h) = (r.width().max(0.5), r.height().max(0.5));
-        self.scale = ((self.rect.width() as f64 - 60.0).max(50.0) / w).min((self.rect.height() as f64 - 60.0).max(50.0) / h).clamp(0.01, 2000.0);
+        self.scale =
+            ((self.rect.width() as f64 - 60.0).max(50.0) / w).min((self.rect.height() as f64 - 60.0).max(50.0) / h).clamp(0.01, 2000.0);
         self.center = r.center();
     }
 }
@@ -72,7 +73,9 @@ pub fn show(app: &mut App, ui: &mut Ui) {
     rulers(app, &painter, ui);
 }
 fn navigate(app: &mut App, ui: &Ui, r: &egui::Response) {
-    if r.dragged_by(egui::PointerButton::Middle) || (r.dragged_by(egui::PointerButton::Primary) && ui.input(|i| i.key_down(egui::Key::Space))) {
+    if r.dragged_by(egui::PointerButton::Middle)
+        || (r.dragged_by(egui::PointerButton::Primary) && ui.input(|i| i.key_down(egui::Key::Space)))
+    {
         let d = r.drag_delta();
         app.view.center -= taglio_document::geometry::Vec2::new(d.x as f64, -d.y as f64) / app.view.scale;
     }
@@ -101,7 +104,11 @@ fn background(app: &App, p: &egui::Painter, dark: bool) {
                 for k in (lo / step).ceil() as i64..=(hi / step).floor() as i64 {
                     let x = k as f64 * step;
                     let col = if k % 5 == 0 { c.grid_major } else { c.grid };
-                    let (a, b) = if vertical { (Point::new(x, vis.y0), Point::new(x, vis.y1)) } else { (Point::new(vis.x0, x), Point::new(vis.x1, x)) };
+                    let (a, b) = if vertical {
+                        (Point::new(x, vis.y0), Point::new(x, vis.y1))
+                    } else {
+                        (Point::new(vis.x0, x), Point::new(vis.x1, x))
+                    };
                     p.line_segment([v.to_screen(a), v.to_screen(b)], Stroke::new(1.0, col));
                 }
             };
@@ -112,7 +119,11 @@ fn background(app: &App, p: &egui::Painter, dark: bool) {
     p.rect_stroke(page, 0.0, Stroke::new(1.5, c.border), egui::StrokeKind::Outside);
     for g in &proj.guides {
         let q = v.to_screen(Point::new(g.pos, g.pos));
-        let l = if g.vertical { [pos2(q.x, v.rect.top()), pos2(q.x, v.rect.bottom())] } else { [pos2(v.rect.left(), q.y), pos2(v.rect.right(), q.y)] };
+        let l = if g.vertical {
+            [pos2(q.x, v.rect.top()), pos2(q.x, v.rect.bottom())]
+        } else {
+            [pos2(v.rect.left(), q.y), pos2(v.rect.right(), q.y)]
+        };
         p.line_segment(l, Stroke::new(1.0, c.guide));
     }
 }
@@ -157,14 +168,27 @@ fn artwork(app: &mut App, p: &egui::Painter, dark: bool) {
             }
             if let Some(kind) = &l.raster {
                 if let Some(t) = app.textures.get(l.id, kind, &proj, p.ctx()) {
-                    shapes.push(textured(&v, l, kind, t));
+                    let m = textured(&v, l, kind, t);
+                    if dark {
+                        // Burnt dots are dark; on a dark page they need material behind them.
+                        let paper = m.vertices.iter().map(|q| q.pos).collect();
+                        shapes.push(Shape::convex_polygon(paper, Color32::from_rgb(196, 186, 170), Stroke::NONE));
+                    }
+                    shapes.push(Shape::mesh(m));
                 }
             } else if (filled || op.is_some_and(Operation::fills)) && l.error.is_none() {
                 let (vert, idx) = l.triangles();
                 let o = l.bounds.center();
                 let mut m = egui::Mesh::default();
                 let c = if filled { col.gamma_multiply(0.75) } else { col.gamma_multiply(0.22) };
-                m.vertices = vert.iter().map(|q| egui::epaint::Vertex { pos: v.to_screen(Point::new(o.x + q[0] as f64, o.y + q[1] as f64)), uv: egui::epaint::WHITE_UV, color: c }).collect();
+                m.vertices = vert
+                    .iter()
+                    .map(|q| egui::epaint::Vertex {
+                        pos: v.to_screen(Point::new(o.x + q[0] as f64, o.y + q[1] as f64)),
+                        uv: egui::epaint::WHITE_UV,
+                        color: c,
+                    })
+                    .collect();
                 m.indices = idx.clone();
                 shapes.push(Shape::mesh(m));
             }
@@ -182,7 +206,7 @@ fn artwork(app: &mut App, p: &egui::Painter, dark: bool) {
     }
     p.extend(shapes);
 }
-fn textured(v: &View, l: &SceneLeaf, kind: &ShapeKind, t: egui::TextureId) -> Shape {
+fn textured(v: &View, l: &SceneLeaf, kind: &ShapeKind, t: egui::TextureId) -> egui::Mesh {
     let (w, h) = match kind {
         ShapeKind::Bitmap(b) => (b.width, b.height),
         ShapeKind::Model(m) => (m.width, m.height),
@@ -190,10 +214,14 @@ fn textured(v: &View, l: &SceneLeaf, kind: &ShapeKind, t: egui::TextureId) -> Sh
     };
     let mut m = egui::Mesh::with_texture(t);
     for (x, y, u, w2) in [(-w, h, 0.0, 0.0), (w, h, 1.0, 0.0), (w, -h, 1.0, 1.0), (-w, -h, 0.0, 1.0)] {
-        m.vertices.push(egui::epaint::Vertex { pos: v.to_screen(l.transform * Point::new(x / 2.0, y / 2.0)), uv: pos2(u, w2), color: Color32::WHITE });
+        m.vertices.push(egui::epaint::Vertex {
+            pos: v.to_screen(l.transform * Point::new(x / 2.0, y / 2.0)),
+            uv: pos2(u, w2),
+            color: Color32::WHITE,
+        });
     }
     m.indices = vec![0, 1, 2, 0, 2, 3];
-    Shape::mesh(m)
+    m
 }
 fn rulers(app: &App, p: &egui::Painter, ui: &Ui) {
     const W: f32 = 18.0;
@@ -207,14 +235,27 @@ fn rulers(app: &App, p: &egui::Painter, ui: &Ui) {
     let unit = u.to_mm(1.0);
     let mut step = unit;
     while step * v.scale < 55.0 {
-        step *= if ((step / unit).log10().fract()).abs() < 0.01 { 2.0 } else if ((step / unit / 2.0).log10().fract()).abs() < 0.01 { 2.5 } else { 2.0 };
+        step *= if ((step / unit).log10().fract()).abs() < 0.01 {
+            2.0
+        } else if ((step / unit / 2.0).log10().fract()).abs() < 0.01 {
+            2.5
+        } else {
+            2.0
+        };
     }
     while step * v.scale > 160.0 {
         step /= 2.0;
     }
     let world = v.visible();
     let font = egui::FontId::proportional(9.0);
-    let name = |x: f64| if x.abs() < 1e-9 { "0".to_owned() } else { let s = format!("{:.3}", u.from_mm(x)); s.trim_end_matches('0').trim_end_matches('.').to_owned() };
+    let name = |x: f64| {
+        if x.abs() < 1e-9 {
+            "0".to_owned()
+        } else {
+            let s = format!("{:.3}", u.from_mm(x));
+            s.trim_end_matches('0').trim_end_matches('.').to_owned()
+        }
+    };
     for k in (world.x0 / step).floor() as i64..=(world.x1 / step).ceil() as i64 {
         let x = v.to_screen(Point::new(k as f64 * step, 0.0)).x;
         if x > r.left() + W {
@@ -239,7 +280,13 @@ fn rulers(app: &App, p: &egui::Painter, ui: &Ui) {
 }
 /// Used by tools that need to know whether the pointer is over the ruler.
 pub fn on_ruler(v: &View, p: Pos2) -> Option<bool> {
-    if p.x < v.rect.left() + 18.0 { Some(true) } else if p.y < v.rect.top() + 18.0 { Some(false) } else { None }
+    if p.x < v.rect.left() + 18.0 {
+        Some(true)
+    } else if p.y < v.rect.top() + 18.0 {
+        Some(false)
+    } else {
+        None
+    }
 }
 pub fn cursor_for(t: &Tool) -> egui::CursorIcon {
     match t {

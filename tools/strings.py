@@ -23,7 +23,7 @@ def texts():
     for f in sorted((ROOT / "crates/taglio-app/src").glob("*.rs")):
         s = f.read_text(encoding="utf8")
         s = re.split(r"#\[cfg\(test\)\]", s)[0]
-        for m in re.finditer(r'\btr\(\s*"([a-z0-9-]+)",\s*"((?:[^"\\]|\\.|\\\n)*)"', s):
+        for m in re.finditer(r'\b(?:tr|msg)\(\s*"([a-z0-9-]+)",\s*"((?:[^"\\]|\\.|\\\n)*)"', s):
             put(m[1], m[2])
         # Tables of commands, tools, panels and form fields: a key followed by its English text.
         for m in re.finditer(r'"([a-z][a-z0-9-]*)",\s*"([A-Z(][^"\\]*)"', s):

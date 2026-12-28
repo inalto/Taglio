@@ -1,0 +1,13 @@
+[Desktop Entry]
+Type=Application
+Name=Taglio
+GenericName=Laser design and control
+GenericName[it]=Disegno e controllo laser
+Comment=Design artwork and run laser cutters
+Comment[it]=Disegna e comanda macchine per taglio laser
+Exec=taglio %F
+Icon=taglio
+Terminal=false
+Categories=Graphics;Engineering;
+MimeType=application/x-taglio;image/svg+xml;image/vnd.dxf;
+StartupWMClass=taglio

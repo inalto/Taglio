@@ -14,7 +14,9 @@ pub fn map_path(p: &PathData, step: f64, f: impl Fn(Point) -> Point) -> PathData
             let n = ((a.distance(b) / step).ceil() as usize).clamp(1, 100_000);
             pts.extend((0..n).map(|i| f(a.lerp(b, i as f64 / n as f64))));
         }
-        if !pl.closed && let Some(l) = pl.pts.last() {
+        if !pl.closed
+            && let Some(l) = pl.pts.last()
+        {
             pts.push(f(*l));
         }
         Polyline::new(pts, pl.closed)
@@ -36,7 +38,10 @@ pub fn grid16(b: Rect) -> [Point; 16] {
 }
 /// Sixteen-point bicubic Bézier deformation; the regular grid leaves the shape unchanged.
 pub fn deform16(p: &PathData, bounds: Rect, grid: &[Point; 16], step: f64) -> PathData {
-    let bern = |t: f64| { let s = 1.0 - t; [s * s * s, 3.0 * s * s * t, 3.0 * s * t * t, t * t * t] };
+    let bern = |t: f64| {
+        let s = 1.0 - t;
+        [s * s * s, 3.0 * s * s * t, 3.0 * s * t * t, t * t * t]
+    };
     map_path(p, step, |q| {
         let (u, v) = uv(bounds, q);
         let (bu, bv) = (bern(u), bern(v));
@@ -151,7 +156,17 @@ impl Homography {
         if det.abs() < 1e-300 {
             return None;
         }
-        let a = [co(4, 5, 7, 8), -co(1, 2, 7, 8), co(1, 2, 4, 5), -co(3, 5, 6, 8), co(0, 2, 6, 8), -co(0, 2, 3, 5), co(3, 4, 6, 7), -co(0, 1, 6, 7), co(0, 1, 3, 4)];
+        let a = [
+            co(4, 5, 7, 8),
+            -co(1, 2, 7, 8),
+            co(1, 2, 4, 5),
+            -co(3, 5, 6, 8),
+            co(0, 2, 6, 8),
+            -co(0, 2, 3, 5),
+            co(3, 4, 6, 7),
+            -co(0, 1, 6, 7),
+            co(0, 1, 3, 4),
+        ];
         Some(Self(a.map(|v| v / det)))
     }
 }

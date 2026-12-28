@@ -1,0 +1,108 @@
+{
+  "label": "SIMULATOR",
+  "problems": [],
+  "moves": [
+    {
+      "from": {
+        "x": 0.0,
+        "y": 0.0
+      },
+      "to": {
+        "x": 96.0,
+        "y": 40.0
+      },
+      "power": 0.0,
+      "speed": 150.0,
+      "z": 0.0,
+      "air": false,
+      "rapid": true,
+      "arc_center": null,
+      "ccw": false,
+      "dwell_ms": null
+    },
+    {
+      "from": {
+        "x": 96.0,
+        "y": 40.0
+      },
+      "to": {
+        "x": 90.0,
+        "y": 46.0
+      },
+      "power": 50.0,
+      "speed": 40.0,
+      "z": 0.0,
+      "air": false,
+      "rapid": false,
+      "arc_center": {
+        "x": 90.0,
+        "y": 40.0
+      },
+      "ccw": true,
+      "dwell_ms": null
+    },
+    {
+      "from": {
+        "x": 90.0,
+        "y": 46.0
+      },
+      "to": {
+        "x": 84.0,
+        "y": 40.0
+      },
+      "power": 50.0,
+      "speed": 40.0,
+      "z": 0.0,
+      "air": false,
+      "rapid": false,
+      "arc_center": {
+        "x": 90.0,
+        "y": 40.0
+      },
+      "ccw": true,
+      "dwell_ms": null
+    },
+    {
+      "from": {
+        "x": 84.0,
+        "y": 40.0
+      },
+      "to": {
+        "x": 90.0,
+        "y": 34.0
+      },
+      "power": 50.0,
+      "speed": 40.0,
+      "z": 0.0,
+      "air": false,
+      "rapid": false,
+      "arc_center": {
+        "x": 90.0,
+        "y": 40.0
+      },
+      "ccw": true,
+      "dwell_ms": null
+    },
+    {
+      "from": {
+        "x": 90.0,
+        "y": 34.0
+      },
+      "to": {
+        "x": 96.0,
+        "y": 40.0
+      },
+      "power": 50.0,
+      "speed": 40.0,
+      "z": 0.0,
+      "air": false,
+      "rapid": false,
+      "arc_center": {
+        "x": 90.0,
+        "y": 40.0
+      },
+      "ccw": true,
+      "dwell_ms": null
+    }
+  ]
+}

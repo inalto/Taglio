@@ -111,6 +111,68 @@ const GLYPHS: [(f64, &str); 95] = [
     (4.0, "0,13 >2,11 2,7.5 <4,5.5 <2,3.5 2,0 >0,-2"),
     (7.0, "0,5 >3.5,5 <7,5"),
 ];
+/// Characters outside ASCII that are not a letter with an accent.
+const EXTRA: &[(char, f64, &str)] = &[
+    ('ı', 0.0, "0,0 0,8"),
+    ('ß', 6.5, "0,0 0,9 >3,12 >6,9 >3.5,6.5 )3.5,0 2,0"),
+    ('ø', 7.0, "7,4.5 <3.5,8 <0,4.5 0,3.5 <3.5,0 <7,3.5 7,4.5;0,-0.5 7,8.5"),
+    ('Ø', 8.0, "8,8 <4,12 <0,8 0,4 <4,0 <8,4 8,8;0,-0.5 8,12.5"),
+    ('æ', 12.0, "6,4.5 <3,8 <0,4.5 0,3.5 <3,0 <6,3.5 6,4.5;6,4 12,4 12,4.5 <9,8 <6,4.5;6,3.5 <9,0 12,1"),
+    ('Æ', 12.0, "0,0 5,12 12,12;6,12 6,0 12,0;6,6.5 11,6.5;1.6667,4 6,4"),
+    ('œ', 13.0, "6.5,4.5 <3.25,8 <0,4.5 0,3.5 <3.25,0 <6.5,3.5 6.5,4.5;6.5,4 13,4 13,4.5 <9.75,8 <6.5,4.5;6.5,3.5 <9.75,0 13,1"),
+    ('Œ', 14.0, "8,12 4,12 <0,8 0,4 <4,0 8,0;14,12 8,12 8,0 14,0;8,6.5 13,6.5"),
+    ('ł', 3.0, "1,12 1,2 <3,0;0,5 3,7.5"),
+    ('Ł', 6.5, "0.5,12 0.5,0 6.5,0;-0.0,5 3.5,7.5"),
+    ('đ', 7.0, "7,4.5 <3.5,8 <0,4.5 0,3.5 <3.5,0 <7,3.5;6,12 6,0;3.5,10 7,10"),
+    ('Đ', 9.0, "1,0 1,12 5,12 >9,8 9,4 >5,0 1,0;0,6 4,6"),
+    ('€', 8.0, "8,10.5 <5,12 <1.5,8 1.5,4 <5,0 <8,1.5;0,7 6,7;0,5 6,5"),
+    ('£', 7.0, "7,9 <4,12 <1.5,9 1.5,3 >0,0 7,0;0,6 5,6"),
+    ('°', 3.0, "3,10.5 <1.5,12 <0,10.5 <1.5,9 <3,10.5"),
+    ('·', 0.0, "0,5.5 0,6.5"),
+    ('•', 2.0, "2,6 <1,7 <0,6 <1,5 <2,6"),
+    ('–', 7.0, "0,5 7,5"),
+    ('—', 10.0, "0,5 10,5"),
+    ('…', 6.0, "0,0 0,1;3,0 3,1;6,0 6,1"),
+    ('‘', 1.0, "1,12 0,9.5"),
+    ('’', 1.0, "1,12 0,9.5"),
+    ('“', 4.0, "1,12 0,9.5;4,12 3,9.5"),
+    ('”', 4.0, "1,12 0,9.5;4,12 3,9.5"),
+    ('«', 6.0, "3,8 0,5 3,2;6,8 3,5 6,2"),
+    ('»', 6.0, "0,8 3,5 0,2;3,8 6,5 3,2"),
+    ('×', 5.0, "0,3.5 5,8.5;0,8.5 5,3.5"),
+    ('÷', 7.0, "0,6 7,6;3.5,8.5 3.5,9.5;3.5,2.5 3.5,3.5"),
+    ('±', 7.0, "3.5,4 3.5,11;0,7.5 7,7.5;0,2 7,2"),
+    ('²', 4.0, "0,10 >2,12 >4,10 0,6 4,6"),
+    ('³', 4.0, "0,12 4,12 2,9.5 >4,7.75 >2,6 >0,7.25"),
+    ('µ', 6.5, "0,8 0,-4;0,3.25 <3.25,0 <6.5,3.25;6.5,8 6.5,0"),
+    ('¿', 6.0, "6,-1 >3,-4 >0,-1 }0.8787,1.1213 3,3.3 3,4.5;3,7 3,8"),
+    ('¡', 0.0, "0,-4 0,4;0,7 0,8"),
+    (
+        '§',
+        5.0,
+        "5,10.5 <3.25,12 1.75,12 <0,10.25 <1.75,8.5 3.25,8.5 >5,6.75 >3.25,5;1.75,8.5 <0,6.75 <1.75,5 3.25,5 >5,3.25 >3.25,1.5 1.75,1.5 >0,3",
+    ),
+];
+/// Accents for small letters around x = 0, with the letters that carry them and their base letters.
+const ACCENTS: &[(&str, &str, &str)] = &[
+    ("-0.75,9.5 1,11.75", "áéíóúýćńśźĺŕÁÉÍÓÚÝĆŃŚŹĹŔ", "aeiouycnszlrAEIOUYCNSZLR"),
+    ("0.75,9.5 -1,11.75", "àèìòùÀÈÌÒÙ", "aeiouAEIOU"),
+    ("-1.5,9.5 0,11.5 1.5,9.5", "âêîôûĉĝŝŵŷÂÊÎÔÛĈĜŜŴŶ", "aeioucgswyAEIOUCGSWY"),
+    ("-2,9.75 -1,10.75 1,9.75 2,10.75", "ãõñÃÕÑ", "aonAON"),
+    ("-1.5,10.5 -1.5,11.5;1.5,10.5 1.5,11.5", "äëïöüÿÄËÏÖÜŸ", "aeiouyAEIOUY"),
+    ("-1.5,11.5 0,9.5 1.5,11.5", "čďěňřšžČĎĚŇŘŠŤŽ", "cdenrszCDENRSTZ"),
+    ("1.25,10.75 <0,12 <-1.25,10.75 <0,9.5 <1.25,10.75", "åůÅŮ", "auAU"),
+    ("-1.5,10.75 1.5,10.75", "āēīōūĀĒĪŌŪ", "aeiouAEIOU"),
+    ("-1.5,11.25 <0,9.75 <1.5,11.25", "ăğŭĂĞŬ", "aguAGU"),
+    ("0,10.5 0,11.5", "ėżċġĖŻĊĠİ", "ezcgEZCGI"),
+    ("-1.5,9.5 -0.5,11.75;0.75,9.5 1.75,11.75", "őűŐŰ", "ouOU"),
+];
+/// Marks below the letter; the same position for small and capital letters.
+const TAILS: &[(&str, &str, &str)] = &[
+    ("0,0 0,-1 1,-2 >0,-3 -1,-3", "çşţÇŞŢ", "cstCST"),
+    ("0,-1.5 -0.5,-3.5", "șțȘȚ", "stST"),
+    ("1,0 0,-1.5 <1,-2.75 2,-2.75", "ąęįųĄĘĮŲ", "aeiuAEIU"),
+];
 
 fn bulge(mark: char) -> Option<f64> {
     let deg: f64 = match mark {
@@ -137,11 +199,35 @@ fn stroke(s: &str) -> Option<Contour> {
     }
     Some(c)
 }
-/// Strokes and advance in grid units; `None` outside ASCII 32..=126.
-pub(crate) fn glyph(c: char) -> Option<(PathData, f64)> {
-    let (w, s) = GLYPHS.get((c as usize).checked_sub(32)?)?;
+fn strokes(s: &str) -> Option<PathData> {
     let contours = s.split(';').filter(|s| !s.is_empty()).map(stroke).collect::<Option<Vec<_>>>()?;
-    Some((PathData { contours }.transformed(Affine::translate((BEARING, 0.0))), w + 2.0 * BEARING))
+    Some(PathData { contours })
+}
+/// Base letter, mark and its height for a letter with a mark.
+fn marked(c: char) -> Option<(char, &'static str, f64)> {
+    let find = |t: &'static [(&str, &str, &str)]| {
+        t.iter().find_map(|(mark, letters, bases)| letters.chars().zip(bases.chars()).find(|(l, _)| *l == c).map(|(_, b)| (b, *mark)))
+    };
+    if let Some((b, m)) = find(TAILS) {
+        return Some((b, m, 0.0));
+    }
+    let (b, m) = find(ACCENTS)?;
+    let up = if b.is_uppercase() || matches!(b, 'd' | 'l') { 3.5 } else { 0.0 };
+    // An accent takes the place of the dot.
+    Some((if b == 'i' { 'ı' } else { b }, m, up))
+}
+/// Strokes and advance in grid units; `None` for characters the font does not have.
+pub(crate) fn glyph(c: char) -> Option<(PathData, f64)> {
+    if let Some((base, mark, up)) = marked(c) {
+        let (mut p, adv) = glyph(base)?;
+        p.contours.extend(strokes(mark)?.transformed(Affine::translate((adv / 2.0, up))).contours);
+        return Some((p, adv));
+    }
+    let (w, s) = match GLYPHS.get((c as usize).checked_sub(32)?) {
+        Some(&(w, s)) => (w, s),
+        None => EXTRA.iter().find(|e| e.0 == c).map(|e| (e.1, e.2))?,
+    };
+    Some((strokes(s)?.transformed(Affine::translate((BEARING, 0.0))), w + 2.0 * BEARING))
 }
 
 #[cfg(test)]
@@ -162,7 +248,24 @@ mod tests {
                 assert!((p.bounds().unwrap().y1 - CAP).abs() < 1e-3, "{c:?}");
             }
         }
-        assert!(glyph('\u{7f}').is_none() && glyph('\n').is_none() && glyph('é').is_none());
+        assert!(glyph('\u{7f}').is_none() && glyph('\n').is_none() && glyph('漢').is_none());
+    }
+    #[test]
+    fn letters_with_marks_and_symbols() {
+        for t in ACCENTS.iter().chain(TAILS) {
+            assert_eq!(t.1.chars().count(), t.2.chars().count(), "{}", t.1);
+        }
+        let marks = ACCENTS.iter().chain(TAILS).flat_map(|t| t.1.chars());
+        for c in marks.chain(EXTRA.iter().map(|e| e.0)) {
+            let (p, adv) = glyph(c).unwrap_or_else(|| panic!("{c:?}"));
+            let b = p.bounds().unwrap();
+            assert!(b.x0 >= -0.6 && b.x1 <= adv + 0.6, "{c:?} {b:?} {adv}");
+            // Two lines at the normal pitch do not touch.
+            assert!(b.y0 >= DESCENDER - 1e-6 && b.y1 < DESCENDER + LINE_PITCH, "{c:?} {b:?}");
+        }
+        for c in "àèéìòùÀÈÉÌÒÙçñöüßøåłş€°".chars() {
+            assert!(glyph(c).is_some(), "{c}");
+        }
     }
     #[test]
     fn glyphs_are_distinct() {

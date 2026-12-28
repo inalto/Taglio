@@ -2,6 +2,7 @@
 name = "taglio-app"
 version.workspace = true
 edition.workspace = true
+rust-version.workspace = true
 license.workspace = true
 publish.workspace = true
 [lints]
@@ -12,7 +13,8 @@ name = "taglio_app"
 name = "taglio"
 path = "src/main.rs"
 [dependencies]
-eframe = { version = "0.38.1", default-features = false, features = ["default_fonts", "wgpu", "persistence", "accesskit", "wayland", "x11"] }
+eframe = { version = "0.38.1", default-features = false, features = ["accesskit", "clipboard", "default_fonts", "links", "persistence", "system_fonts", "wayland", "wgpu", "x11"] }
+egui = { version = "0.38.1", default-features = false, features = ["monochrome_emoji_fonts"] }
 egui_dock = { version = "0.23.0", features = ["serde"] }
 rfd = "0.18.0"
 taglio-geometry = { path = "../taglio-geometry" }

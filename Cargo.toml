@@ -19,14 +19,7 @@ neg_cmp_op_on_partial_ord = "allow"
 [workspace.dependencies]
 taglio-geometry = { path = "crates/taglio-geometry" }
 taglio-document = { path = "crates/taglio-document" }
-taglio-text = { path = "crates/taglio-text" }
 taglio-raster = { path = "crates/taglio-raster" }
-taglio-io = { path = "crates/taglio-io" }
-taglio-planner = { path = "crates/taglio-planner" }
-taglio-device = { path = "crates/taglio-device" }
-taglio-camera = { path = "crates/taglio-camera" }
-taglio-production = { path = "crates/taglio-production" }
-taglio-library = { path = "crates/taglio-library" }
 kurbo = { version = "0.13.2", features = ["serde"] }
 i_overlay = "9.5.0"
 serde = { version = "1", features = ["derive", "rc"] }

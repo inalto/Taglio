@@ -26,7 +26,19 @@ pub struct PreviewState {
 }
 impl Default for PreviewState {
     fn default() -> Self {
-        Self { time: f64::MAX, playing: false, speed: 10.0, travel: false, shade: true, view: View::default(), fit: true, image: None, tex: None, drawn: 0, key: String::new() }
+        Self {
+            time: f64::MAX,
+            playing: false,
+            speed: 10.0,
+            travel: false,
+            shade: true,
+            view: View::default(),
+            fit: true,
+            image: None,
+            tex: None,
+            drawn: 0,
+            key: String::new(),
+        }
     }
 }
 impl PreviewState {
@@ -91,7 +103,11 @@ fn draw(img: &mut ColorImage, p: &ToolpathPlan, i: usize, f: f64, at: &dyn Fn(Po
     let color = p.blocks.get(m.block as usize).map_or(theme::EMBER, |b| theme::on_page(b.color, s.dark));
     let strength = |w: u16| if s.shade { 0.2 + 0.8 * f32::from(w) / 10_000.0 } else { 1.0 };
     match &m.kind {
-        MoveKind::Rapid | MoveKind::Coast => if s.travel { line(img, at(a), at(pv::point_on(p, i, f)), mix(s.bg, theme::DANGER, 0.6)) },
+        MoveKind::Rapid | MoveKind::Coast => {
+            if s.travel {
+                line(img, at(a), at(pv::point_on(p, i, f)), mix(s.bg, theme::DANGER, 0.6))
+            }
+        }
         MoveKind::Cut { power, bulge } => {
             let c = mix(s.bg, color, strength(*power));
             let n = if *bulge == 0.0 { 1 } else { 24 };
@@ -132,7 +148,11 @@ pub fn panel(a: &mut App, ui: &mut Ui) {
             } else {
                 ui.label(tr("preview-none", "The preview shows how the machine will work."));
                 let empty = a.editor.project().shapes.is_empty();
-                if ui.add_enabled(!empty, egui::Button::new(tr("preview-make", "Make preview"))).on_disabled_hover_text(tr("why-empty", "The project is empty")).clicked() {
+                if ui
+                    .add_enabled(!empty, egui::Button::new(tr("preview-make", "Make preview")))
+                    .on_disabled_hover_text(tr("why-empty", "The project is empty"))
+                    .clicked()
+                {
                     a.request_plan(None);
                 }
             }
@@ -151,25 +171,29 @@ pub fn panel(a: &mut App, ui: &mut Ui) {
         });
     }
     ui.horizontal_wrapped(|ui| {
-        if ui.button("⏮").on_hover_text(tr("to-start", "To the start")).clicked() {
+        if crate::icons::button(ui, "to-start", &tr("to-start", "To the start"), false, true).clicked() {
             s.time = 0.0;
         }
-        if ui.button("◀").on_hover_text(tr("step-back", "One move back")).clicked() {
+        if crate::icons::button(ui, "left", &tr("step-back", "One move back"), false, true).clicked() {
             s.time = pv::step(&plan, s.time, false, false);
         }
-        if ui.button(if s.playing { "⏸" } else { "▶" }).on_hover_text(tr("play", "Play or pause")).clicked() {
+        if crate::icons::button(ui, if s.playing { "pause" } else { "play" }, &tr("play", "Play or pause"), false, true).clicked() {
             s.playing = !s.playing;
             if s.playing && s.time >= total {
                 s.time = 0.0;
             }
         }
-        if ui.button("▶|").on_hover_text(tr("step-forward", "One move forward")).clicked() {
+        if crate::icons::button(ui, "right", &tr("step-forward", "One move forward"), false, true).clicked() {
             s.time = pv::step(&plan, s.time, true, false);
         }
-        if ui.button("⏭").on_hover_text(tr("step-block", "To the next operation")).clicked() {
+        if crate::icons::button(ui, "to-next", &tr("step-block", "To the next operation"), false, true).clicked() {
             s.time = pv::step(&plan, s.time, true, true);
         }
-        egui::ComboBox::from_id_salt("speed").width(60.0).selected_text(format!("{}×", s.speed)).show_ui(ui, |ui| for v in [0.25, 1.0, 5.0, 10.0, 50.0, 200.0, 1000.0] { ui.selectable_value(&mut s.speed, v, format!("{v}×")); });
+        egui::ComboBox::from_id_salt("speed").width(60.0).selected_text(format!("{}×", s.speed)).show_ui(ui, |ui| {
+            for v in [0.25, 1.0, 5.0, 10.0, 50.0, 200.0, 1000.0] {
+                ui.selectable_value(&mut s.speed, v, format!("{v}×"));
+            }
+        });
         ui.checkbox(&mut s.travel, tr("travel", "Show travel moves"));
         ui.checkbox(&mut s.shade, tr("shade", "Shade by power"));
         if ui.button(tr("zoom-page", "Zoom to page")).clicked() {
@@ -190,7 +214,8 @@ pub fn panel(a: &mut App, ui: &mut Ui) {
         ui.ctx().request_repaint();
     }
     let info = (ui.available_height() * 0.28).clamp(60.0, 170.0);
-    let (resp, painter) = ui.allocate_painter(vec2(ui.available_width(), (ui.available_height() - info).max(80.0)), Sense::click_and_drag());
+    let (resp, painter) =
+        ui.allocate_painter(vec2(ui.available_width(), (ui.available_height() - info).max(80.0)), Sense::click_and_drag());
     s.view.rect = resp.rect;
     if s.fit {
         s.fit = false;
@@ -216,12 +241,28 @@ pub fn panel(a: &mut App, ui: &mut Ui) {
     if s.time < total {
         painter.circle_filled(s.view.to_screen(h.position), 4.0, theme::DANGER);
         if let Some(b) = plan.moves.get(h.index).and_then(|m| plan.blocks.get(m.block as usize)) {
-            painter.text(resp.rect.left_top() + vec2(8.0, 6.0), egui::Align2::LEFT_TOP, format!("{} · {:.0} mm/s", b.operation_name, b.speed), egui::FontId::proportional(13.0), ui.visuals().text_color());
+            painter.text(
+                resp.rect.left_top() + vec2(8.0, 6.0),
+                egui::Align2::LEFT_TOP,
+                format!("{} · {:.0} mm/s", b.operation_name, b.speed),
+                egui::FontId::proportional(13.0),
+                ui.visuals().text_color(),
+            );
         }
     }
     egui::ScrollArea::vertical().auto_shrink([false, false]).show(ui, |ui| {
         let st = &plan.stats;
-        ui.label(format!("{} ≈ {}   {} {:.0} mm   {} {:.0} mm   {} {:.0} mm", tr("estimate", "Estimated time"), time(st.total_s()), tr("cutting", "Cutting"), st.cut_mm, tr("engraving", "Engraving"), st.engrave_mm, tr("travelling", "Travel"), st.rapid_mm));
+        ui.label(format!(
+            "{} ≈ {}   {} {:.0} mm   {} {:.0} mm   {} {:.0} mm",
+            tr("estimate", "Estimated time"),
+            time(st.total_s()),
+            tr("cutting", "Cutting"),
+            st.cut_mm,
+            tr("engraving", "Engraving"),
+            st.engrave_mm,
+            tr("travelling", "Travel"),
+            st.rapid_mm
+        ));
         crate::dialogs::diagnostics(a, ui, &plan, Severity::Info);
         egui::Grid::new("ops").striped(true).num_columns(5).show(ui, |ui| {
             for o in pv::per_operation(&plan) {
@@ -237,7 +278,8 @@ pub fn panel(a: &mut App, ui: &mut Ui) {
 }
 fn picture(a: &App, s: &mut PreviewState, plan: &ToolpathPlan, ui: &Ui) {
     let ppp = ui.ctx().pixels_per_point();
-    let size = [(s.view.rect.width() * ppp).round().clamp(1.0, 4096.0) as usize, (s.view.rect.height() * ppp).round().clamp(1.0, 4096.0) as usize];
+    let size =
+        [(s.view.rect.width() * ppp).round().clamp(1.0, 4096.0) as usize, (s.view.rect.height() * ppp).round().clamp(1.0, 4096.0) as usize];
     let dark = ui.visuals().dark_mode;
     let bg = theme::canvas(dark).page;
     let h = pv::at_time(plan, s.time);
@@ -247,10 +289,14 @@ fn picture(a: &App, s: &mut PreviewState, plan: &ToolpathPlan, ui: &Ui) {
         let mut img = ColorImage::filled(size, bg);
         let m = a.device().machine_bounds();
         if !plan.relative {
-            let q = [Point::new(m.x0, m.y0), Point::new(m.x1, m.y0), Point::new(m.x1, m.y1), Point::new(m.x0, m.y1), Point::new(m.x0, m.y0)];
+            let q =
+                [Point::new(m.x0, m.y0), Point::new(m.x1, m.y0), Point::new(m.x1, m.y1), Point::new(m.x0, m.y1), Point::new(m.x0, m.y0)];
             let (v, o) = (s.view, s.view.rect.min);
             for w in q.windows(2) {
-                let f = |p: Point| { let r = (v.to_screen(p) - o) * ppp; (r.x, r.y) };
+                let f = |p: Point| {
+                    let r = (v.to_screen(p) - o) * ppp;
+                    (r.x, r.y)
+                };
                 line(&mut img, f(w[0]), f(w[1]), theme::canvas(dark).border);
             }
         }
@@ -259,7 +305,10 @@ fn picture(a: &App, s: &mut PreviewState, plan: &ToolpathPlan, ui: &Ui) {
         s.key = key;
     }
     let (v, o) = (s.view, s.view.rect.min);
-    let at = move |p: Point| { let r = (v.to_screen(p) - o) * ppp; (r.x, r.y) };
+    let at = move |p: Point| {
+        let r = (v.to_screen(p) - o) * ppp;
+        (r.x, r.y)
+    };
     let style = Style { bg, travel: s.travel, shade: s.shade, dark };
     let begun = Instant::now();
     let Some(img) = &mut s.image else { return };
@@ -287,6 +336,9 @@ fn save(a: &mut App, s: &PreviewState) {
     let Some(img) = &s.image else { return };
     let Some(path) = rfd::FileDialog::new().set_file_name("preview.png").add_filter("PNG", &["png"]).save_file() else { return };
     let data = img.pixels().iter().flat_map(|c| c.to_array()).collect();
-    let r = taglio_camera::Rgba { width: img.resolution()[0] as u32, height: img.resolution()[1] as u32, data }.encode_png().map_err(|e| e.to_string()).and_then(|b| std::fs::write(path, b).map_err(|e| e.to_string()));
+    let r = taglio_camera::Rgba { width: img.resolution()[0] as u32, height: img.resolution()[1] as u32, data }
+        .encode_png()
+        .map_err(|e| e.to_string())
+        .and_then(|b| std::fs::write(path, b).map_err(|e| e.to_string()));
     a.report(r);
 }

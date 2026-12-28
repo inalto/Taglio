@@ -80,13 +80,22 @@ pub fn segment_to_curve(c: &mut Contour, seg: usize) -> Result<()> {
         let first = c.next_id().0;
         c.nodes[seg].seg = Segment::Cubic { c1: cs[0].0, c2: cs[0].1 };
         for k in 1..cs.len() {
-            c.nodes.insert(seg + k, Node { id: NodeId(first + k as u32 - 1), p: cs[k - 1].2, smooth: true, seg: Segment::Cubic { c1: cs[k].0, c2: cs[k].1 } });
+            c.nodes.insert(
+                seg + k,
+                Node { id: NodeId(first + k as u32 - 1), p: cs[k - 1].2, smooth: true, seg: Segment::Cubic { c1: cs[k].0, c2: cs[k].1 } },
+            );
         }
     }
     Ok(())
 }
 fn prev_index(c: &Contour, i: usize) -> Option<usize> {
-    if i > 0 { Some(i - 1) } else if c.closed { Some(c.nodes.len() - 1) } else { None }
+    if i > 0 {
+        Some(i - 1)
+    } else if c.closed {
+        Some(c.nodes.len() - 1)
+    } else {
+        None
+    }
 }
 /// Make a node smooth: neighbouring segments become curves with aligned handles.
 pub fn make_smooth(c: &mut Contour, id: NodeId) -> Result<()> {
@@ -374,7 +383,12 @@ pub fn fillet(c: &mut Contour, radius: f64, only: Option<NodeId>) -> Result<usiz
                 if d <= u.hypot() * share + 1e-9 && d <= v.hypot() * share + 1e-9 {
                     let turn = -(u.cross(v)).signum();
                     let sweep = (std::f64::consts::PI - ang) * turn;
-                    out.push(Node { id: src[i].id, p: src[i].p + u.normalize() * d, smooth: false, seg: Segment::Arc { bulge: (sweep / 4.0).tan() } });
+                    out.push(Node {
+                        id: src[i].id,
+                        p: src[i].p + u.normalize() * d,
+                        smooth: false,
+                        seg: Segment::Arc { bulge: (sweep / 4.0).tan() },
+                    });
                     out.push(Node { id: NodeId(next), p: src[i].p + v.normalize() * d, smooth: false, seg: src[i].seg });
                     next += 1;
                     done += 1;
@@ -407,7 +421,10 @@ pub fn self_intersects(p: &PathData, tol: f64) -> bool {
             if e[j].0.x.min(e[j].1.x) > hi {
                 break;
             }
-            let adj = e[i].2 == e[j].2 && { let (d, n) = (e[i].3.abs_diff(e[j].3), e[i].4); d == 1 || d + 1 == n };
+            let adj = e[i].2 == e[j].2 && {
+                let (d, n) = (e[i].3.abs_diff(e[j].3), e[i].4);
+                d == 1 || d + 1 == n
+            };
             if !adj && line_line(e[i].0, e[i].1, e[j].0, e[j].1).is_some() {
                 return true;
             }

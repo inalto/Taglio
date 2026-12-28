@@ -92,7 +92,9 @@ impl Editor {
                 return Err(DocumentError::Invalid("width and height must be greater than zero".into()));
             }
             let f = |n: f64, o: f64| if o < 1e-9 { 1.0 } else { n / o };
-            m = Affine::translate(a.to_vec2()) * Affine::scale_non_uniform(f(w, b.width()), f(h, b.height())) * Affine::translate(-a.to_vec2());
+            m = Affine::translate(a.to_vec2())
+                * Affine::scale_non_uniform(f(w, b.width()), f(h, b.height()))
+                * Affine::translate(-a.to_vec2());
         }
         if let Some(p) = pos {
             m = Affine::translate(p - a) * m;
@@ -138,7 +140,10 @@ impl Editor {
                 }
                 let c = b.center().to_vec2();
                 let s = Arc::make_mut(&mut p.shapes[i]);
-                s.transform = Affine::translate(c) * if width { Affine::scale_non_uniform(f, 1.) } else { Affine::scale_non_uniform(1., f) } * Affine::translate(-c) * s.transform;
+                s.transform = Affine::translate(c)
+                    * if width { Affine::scale_non_uniform(f, 1.) } else { Affine::scale_non_uniform(1., f) }
+                    * Affine::translate(-c)
+                    * s.transform;
             }
             Ok(())
         })
@@ -147,7 +152,13 @@ impl Editor {
     pub fn move_together(&mut self, r: &Resolver, horizontal: bool) -> Result<()> {
         self.along(r, horizontal, 2, "Move together", |v, _| {
             let mut pos = v[0].1;
-            v.iter().map(|x| { let d = pos - x.1; pos += x.2 - x.1; d }).collect()
+            v.iter()
+                .map(|x| {
+                    let d = pos - x.1;
+                    pos += x.2 - x.1;
+                    d
+                })
+                .collect()
         })
     }
     /// Even spacing between centres (`centers`) or between edges.
@@ -162,16 +173,32 @@ impl Editor {
                 let end = v.iter().map(|x| x.2).fold(f64::MIN, f64::max);
                 let gap = (end - v[0].1 - used) / (n - 1) as f64;
                 let mut pos = v[0].1;
-                v.iter().map(|x| { let d = pos - x.1; pos += x.2 - x.1 + gap; d }).collect()
+                v.iter()
+                    .map(|x| {
+                        let d = pos - x.1;
+                        pos += x.2 - x.1 + gap;
+                        d
+                    })
+                    .collect()
             }
         })
     }
-    fn along(&mut self, r: &Resolver, horizontal: bool, min: usize, label: &str, f: impl Fn(&[(usize, f64, f64)], usize) -> Vec<f64>) -> Result<()> {
+    fn along(
+        &mut self,
+        r: &Resolver,
+        horizontal: bool,
+        min: usize,
+        label: &str,
+        f: impl Fn(&[(usize, f64, f64)], usize) -> Vec<f64>,
+    ) -> Result<()> {
         self.edit(label, |p, sel| {
-            let mut v: Vec<(usize, f64, f64)> = targets(p, sel, min)?.into_iter().map(|i| {
-                let b = r.bounds(&p.shapes[i]).unwrap_or(Rect::ZERO);
-                if horizontal { (i, b.x0, b.x1) } else { (i, b.y0, b.y1) }
-            }).collect();
+            let mut v: Vec<(usize, f64, f64)> = targets(p, sel, min)?
+                .into_iter()
+                .map(|i| {
+                    let b = r.bounds(&p.shapes[i]).unwrap_or(Rect::ZERO);
+                    if horizontal { (i, b.x0, b.x1) } else { (i, b.y0, b.y1) }
+                })
+                .collect();
             v.sort_by(|a, b| (a.1 + a.2).total_cmp(&(b.1 + b.2)).then(a.0.cmp(&b.0)));
             let d = f(&v, v.len());
             for (x, d) in v.iter().zip(d) {
@@ -198,13 +225,16 @@ impl Editor {
             for i in targets(p, sel, 1)?.into_iter().rev() {
                 if let ShapeKind::Group { children } = &p.shapes[i].kind {
                     let g = p.shapes[i].clone();
-                    let kids: Vec<Arc<Shape>> = children.iter().map(|c| {
-                        let mut c = (**c).clone();
-                        c.transform = g.transform * c.transform;
-                        c.priority += g.priority;
-                        c.cut_last |= g.cut_last;
-                        Arc::new(c)
-                    }).collect();
+                    let kids: Vec<Arc<Shape>> = children
+                        .iter()
+                        .map(|c| {
+                            let mut c = (**c).clone();
+                            c.transform = g.transform * c.transform;
+                            c.priority += g.priority;
+                            c.cut_last |= g.cut_last;
+                            Arc::new(c)
+                        })
+                        .collect();
                     sel.remove(&g.id);
                     sel.extend(kids.iter().map(|k| k.id));
                     p.shapes.splice(i..=i, kids);
@@ -222,14 +252,21 @@ impl Editor {
             let bounds: Vec<Rect> = t.iter().map(|&i| r.bounds(&p.shapes[i]).unwrap_or(Rect::ZERO)).collect();
             let inside = |a: usize, b: usize| {
                 let (x, y) = (bounds[a], bounds[b]);
-                a != b && x.x0 >= y.x0 && x.y0 >= y.y0 && x.x1 <= y.x1 && x.y1 <= y.y1 && x.area() < y.area()
+                a != b
+                    && x.x0 >= y.x0
+                    && x.y0 >= y.y0
+                    && x.x1 <= y.x1
+                    && x.y1 <= y.y1
+                    && x.area() < y.area()
                     && paths[b].as_ref().is_some_and(|q| {
                         let probe = paths[a].as_ref().and_then(|p| p.contours.first()?.start()).unwrap_or(x.center());
                         q.contours.iter().any(|c| c.closed && c.flatten(TOL).contains(probe))
                     })
             };
             // The outermost container owns everything below it.
-            let owner: Vec<Option<usize>> = (0..t.len()).map(|a| (0..t.len()).filter(|&b| inside(a, b)).max_by(|&x, &y| bounds[x].area().total_cmp(&bounds[y].area()))).collect();
+            let owner: Vec<Option<usize>> = (0..t.len())
+                .map(|a| (0..t.len()).filter(|&b| inside(a, b)).max_by(|&x, &y| bounds[x].area().total_cmp(&bounds[y].area())))
+                .collect();
             let mut groups = 0;
             let mut remove = vec![];
             for b in 0..t.len() {
@@ -237,7 +274,9 @@ impl Editor {
                 if owner[b].is_none() && !kids.is_empty() {
                     let mut children = vec![p.shapes[t[b]].clone()];
                     children.extend(kids.iter().map(|&k| p.shapes[t[k]].clone()));
-                    children.iter().for_each(|c| { sel.remove(&c.id); });
+                    children.iter().for_each(|c| {
+                        sel.remove(&c.id);
+                    });
                     let g = Shape::new(ShapeKind::Group { children }, None);
                     sel.insert(g.id);
                     p.shapes[t[b]] = Arc::new(g);
@@ -246,7 +285,9 @@ impl Editor {
                 }
             }
             remove.sort_unstable();
-            remove.into_iter().rev().for_each(|i| { p.shapes.remove(i); });
+            remove.into_iter().rev().for_each(|i| {
+                p.shapes.remove(i);
+            });
             Ok(groups)
         })
     }
@@ -258,8 +299,16 @@ impl Editor {
             match how {
                 Order::Front => p.shapes.sort_by_key(chosen),
                 Order::Back => p.shapes.sort_by_key(|s| !chosen(s)),
-                Order::Forward => t.iter().rev().for_each(|&i| if i + 1 < n && !chosen(&p.shapes[i + 1]) { p.shapes.swap(i, i + 1) }),
-                Order::Backward => t.iter().for_each(|&i| if i > 0 && !chosen(&p.shapes[i - 1]) { p.shapes.swap(i, i - 1) }),
+                Order::Forward => t.iter().rev().for_each(|&i| {
+                    if i + 1 < n && !chosen(&p.shapes[i + 1]) {
+                        p.shapes.swap(i, i + 1)
+                    }
+                }),
+                Order::Backward => t.iter().for_each(|&i| {
+                    if i > 0 && !chosen(&p.shapes[i - 1]) {
+                        p.shapes.swap(i, i - 1)
+                    }
+                }),
             }
             Ok(())
         })
@@ -269,7 +318,9 @@ impl Editor {
             let t = targets(p, sel, min)?;
             let new = f(p, &t)?;
             let at = t[0];
-            t.iter().rev().for_each(|&i| { p.shapes.remove(i); });
+            t.iter().rev().for_each(|&i| {
+                p.shapes.remove(i);
+            });
             *sel = new.iter().map(|s| s.id).collect();
             let at = at.min(p.shapes.len());
             p.shapes.splice(at..at, new.into_iter().map(Arc::new));
@@ -278,39 +329,51 @@ impl Editor {
     }
     /// Boolean operation. The topmost selected shape is the second operand.
     pub fn boolean(&mut self, r: &Resolver, op: BoolOp) -> Result<()> {
-        self.replace_with("Boolean", |p, t| {
-            let paths = t.iter().map(|&i| world_path(r, &p.shapes[i])).collect::<Result<Vec<_>>>()?;
-            let mut acc = paths[0].clone();
-            for q in &paths[1..] {
-                acc = boolean::boolean(&acc, q, op, TOL)?;
-            }
-            Ok(vec![Shape::path(acc, first_operation(&p.shapes[t[0]]))])
-        }, 2)
+        self.replace_with(
+            "Boolean",
+            |p, t| {
+                let paths = t.iter().map(|&i| world_path(r, &p.shapes[i])).collect::<Result<Vec<_>>>()?;
+                let mut acc = paths[0].clone();
+                for q in &paths[1..] {
+                    acc = boolean::boolean(&acc, q, op, TOL)?;
+                }
+                Ok(vec![Shape::path(acc, first_operation(&p.shapes[t[0]]))])
+            },
+            2,
+        )
     }
     pub fn weld(&mut self, r: &Resolver) -> Result<()> {
-        self.replace_with("Weld", |p, t| {
-            let paths = t.iter().map(|&i| world_path(r, &p.shapes[i])).collect::<Result<Vec<_>>>()?;
-            Ok(vec![Shape::path(boolean::weld(&paths, TOL)?, first_operation(&p.shapes[t[0]]))])
-        }, 1)
+        self.replace_with(
+            "Weld",
+            |p, t| {
+                let paths = t.iter().map(|&i| world_path(r, &p.shapes[i])).collect::<Result<Vec<_>>>()?;
+                Ok(vec![Shape::path(boolean::weld(&paths, TOL)?, first_operation(&p.shapes[t[0]]))])
+            },
+            1,
+        )
     }
     /// Split the other shapes along the topmost one: the inside and outside parts both remain.
     pub fn cut_with_top(&mut self, r: &Resolver) -> Result<()> {
-        self.replace_with("Cut with top shape", |p, t| {
-            let (cut, rest) = t.split_last().ok_or(DocumentError::NothingSelected)?;
-            let knife = world_path(r, &p.shapes[*cut])?;
-            let mut out = vec![];
-            for &i in rest {
-                let q = world_path(r, &p.shapes[i])?;
-                for op in [BoolOp::Subtract, BoolOp::Intersect] {
-                    match boolean::boolean(&q, &knife, op, TOL) {
-                        Ok(x) => out.push(Shape::path(x, first_operation(&p.shapes[i]))),
-                        Err(taglio_geometry::GeometryError::Empty) => {}
-                        Err(e) => return Err(e.into()),
+        self.replace_with(
+            "Cut with top shape",
+            |p, t| {
+                let (cut, rest) = t.split_last().ok_or(DocumentError::NothingSelected)?;
+                let knife = world_path(r, &p.shapes[*cut])?;
+                let mut out = vec![];
+                for &i in rest {
+                    let q = world_path(r, &p.shapes[i])?;
+                    for op in [BoolOp::Subtract, BoolOp::Intersect] {
+                        match boolean::boolean(&q, &knife, op, TOL) {
+                            Ok(x) => out.push(Shape::path(x, first_operation(&p.shapes[i]))),
+                            Err(taglio_geometry::GeometryError::Empty) => {}
+                            Err(e) => return Err(e.into()),
+                        }
                     }
                 }
-            }
-            if out.is_empty() { Err(taglio_geometry::GeometryError::Empty.into()) } else { Ok(out) }
-        }, 2)
+                if out.is_empty() { Err(taglio_geometry::GeometryError::Empty.into()) } else { Ok(out) }
+            },
+            2,
+        )
     }
     /// Add offset copies of the selection. Open paths get an outline on both sides.
     pub fn offset(&mut self, r: &Resolver, distance: f64, join: Join, delete_source: bool) -> Result<()> {
@@ -318,7 +381,11 @@ impl Editor {
             let mut new = vec![];
             for i in targets(p, sel, 1)? {
                 let w = world_path(r, &p.shapes[i])?;
-                let q = if w.open_count() > 0 { boolean::stroke(&w, distance.abs(), join, TOL)? } else { boolean::offset(&w, distance, join, TOL)? };
+                let q = if w.open_count() > 0 {
+                    boolean::stroke(&w, distance.abs(), join, TOL)?
+                } else {
+                    boolean::offset(&w, distance, join, TOL)?
+                };
                 new.push(Arc::new(Shape::path(q, first_operation(&p.shapes[i]))));
             }
             if delete_source {
@@ -364,27 +431,35 @@ impl Editor {
     /// Join touching open paths of the selection into as few shapes as possible.
     pub fn join_paths(&mut self, r: &Resolver, tol: f64) -> Result<usize> {
         let mut joins = 0;
-        self.replace_with("Join paths", |p, t| {
-            let mut all = PathData::default();
-            for &i in t {
-                all.contours.extend(world_path(r, &p.shapes[i])?.contours);
-            }
-            joins = hygiene::auto_join(&mut all, tol);
-            let op = first_operation(&p.shapes[t[0]]);
-            Ok(all.contours.into_iter().map(|c| Shape::path(PathData { contours: vec![c] }, op)).collect())
-        }, 1)?;
+        self.replace_with(
+            "Join paths",
+            |p, t| {
+                let mut all = PathData::default();
+                for &i in t {
+                    all.contours.extend(world_path(r, &p.shapes[i])?.contours);
+                }
+                joins = hygiene::auto_join(&mut all, tol);
+                let op = first_operation(&p.shapes[t[0]]);
+                Ok(all.contours.into_iter().map(|c| Shape::path(PathData { contours: vec![c] }, op)).collect())
+            },
+            1,
+        )?;
         Ok(joins)
     }
     pub fn break_apart(&mut self, r: &Resolver) -> Result<()> {
-        self.replace_with("Break apart", |p, t| {
-            let mut out = vec![];
-            for &i in t {
-                let op = first_operation(&p.shapes[i]);
-                let e = edit::explode(&world_path(r, &p.shapes[i])?);
-                out.extend(e.contours.into_iter().map(|c| Shape::path(PathData { contours: vec![c] }, op)));
-            }
-            Ok(out)
-        }, 1)
+        self.replace_with(
+            "Break apart",
+            |p, t| {
+                let mut out = vec![];
+                for &i in t {
+                    let op = first_operation(&p.shapes[i]);
+                    let e = edit::explode(&world_path(r, &p.shapes[i])?);
+                    out.extend(e.contours.into_iter().map(|c| Shape::path(PathData { contours: vec![c] }, op)));
+                }
+                Ok(out)
+            },
+            1,
+        )
     }
     /// Delete duplicate leaves in the whole document; returns how many were removed.
     pub fn delete_duplicates(&mut self, r: &Resolver, tol: f64) -> Result<usize> {
@@ -427,15 +502,27 @@ impl Editor {
     /// Copies of the first selected shape along the topmost selected path.
     pub fn copy_along_path(&mut self, r: &Resolver, count: u32, rotate: bool) -> Result<ShapeId> {
         let mut id = None;
-        self.replace_with("Copy along path", |p, t| {
-            if t.len() != 2 {
-                return Err(DocumentError::Invalid("select one shape and one guide path".into()));
-            }
-            let path = world_path(r, &p.shapes[t[1]])?;
-            let a = Shape::new(ShapeKind::Array(ArrayShape { source: vec![p.shapes[t[0]].clone()], layout: ArrayLayout::AlongPath { path, count, rotate }, removed: vec![], variable_step: 0 }), None);
-            id = Some(a.id);
-            Ok(vec![a, (*p.shapes[t[1]]).clone()])
-        }, 2)?;
+        self.replace_with(
+            "Copy along path",
+            |p, t| {
+                if t.len() != 2 {
+                    return Err(DocumentError::Invalid("select one shape and one guide path".into()));
+                }
+                let path = world_path(r, &p.shapes[t[1]])?;
+                let a = Shape::new(
+                    ShapeKind::Array(ArrayShape {
+                        source: vec![p.shapes[t[0]].clone()],
+                        layout: ArrayLayout::AlongPath { path, count, rotate },
+                        removed: vec![],
+                        variable_step: 0,
+                    }),
+                    None,
+                );
+                id = Some(a.id);
+                Ok(vec![a, (*p.shapes[t[1]]).clone()])
+            },
+            2,
+        )?;
         id.ok_or(DocumentError::NoSuchShape)
     }
     /// Dissolve an array back into its source shapes.
@@ -445,7 +532,15 @@ impl Editor {
             for i in t.into_iter().rev() {
                 let s = p.shapes[i].clone();
                 if let ShapeKind::Array(a) = &s.kind {
-                    let kids: Vec<_> = a.source.iter().map(|c| { let mut c = (**c).clone(); c.transform = s.transform * c.transform; Arc::new(c) }).collect();
+                    let kids: Vec<_> = a
+                        .source
+                        .iter()
+                        .map(|c| {
+                            let mut c = (**c).clone();
+                            c.transform = s.transform * c.transform;
+                            Arc::new(c)
+                        })
+                        .collect();
                     sel.remove(&s.id);
                     sel.extend(kids.iter().map(|k| k.id));
                     p.shapes.splice(i..=i, kids);
@@ -473,7 +568,11 @@ impl Editor {
     }
     // --- selection queries -------------------------------------------------------------------
     pub fn select_operation(&mut self, op: OperationId) {
-        self.select_where(|s| { let mut hit = false; s.walk(&mut |x| hit |= x.operation == Some(op)); hit });
+        self.select_where(|s| {
+            let mut hit = false;
+            s.walk(&mut |x| hit |= x.operation == Some(op));
+            hit
+        });
     }
     pub fn select_open_fills(&mut self, r: &Resolver) {
         let p = self.project().clone();
@@ -491,9 +590,10 @@ impl Editor {
         let hosts: Vec<PathData> = self.selected().iter().filter_map(|s| world_path(r, s).ok()).collect();
         let cur = self.selection().clone();
         self.select_where(|s| {
-            !cur.contains(&s.id) && world_path(r, s).is_ok_and(|w| {
-                hosts.iter().any(|h| !w.is_empty() && w.flatten(0.1).iter().flat_map(|l| &l.pts).all(|q| h.contains(*q, 0.05)))
-            })
+            !cur.contains(&s.id)
+                && world_path(r, s).is_ok_and(|w| {
+                    hosts.iter().any(|h| !w.is_empty() && w.flatten(0.1).iter().flat_map(|l| &l.pts).all(|q| h.contains(*q, 0.05)))
+                })
         });
     }
     pub fn select_smaller(&mut self, r: &Resolver) -> Result<()> {

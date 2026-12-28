@@ -1,0 +1,22 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<!-- Original Taglio fixture. 100 x 60 mm page, one user unit is half a millimetre. -->
+<svg xmlns="http://www.w3.org/2000/svg" xmlns:xlink="http://www.w3.org/1999/xlink" width="100mm" height="60mm" viewBox="0 0 200 120">
+  <defs>
+    <linearGradient id="shade"><stop offset="0" stop-color="#112233"/><stop offset="1" stop-color="#fff"/></linearGradient>
+    <clipPath id="cut"><rect width="10" height="10"/></clipPath>
+    <rect id="tile" width="10" height="10"/>
+  </defs>
+  <style>.cut { fill: none; stroke: #d63031 }</style>
+  <rect id="frame" class="cut" x="20" y="20" width="40" height="20"/>
+  <circle id="hole" class="cut" cx="120" cy="60" r="40"/>
+  <g id="pair" transform="translate(10 100) scale(2)" fill="#168a56">
+    <path id="wave" d="M0 0 C5 -5 10 5 15 0 Q20 -5 25 0 Z"/>
+    <use xlink:href="#tile" x="30"/>
+  </g>
+  <path id="both" d="M150 10 h20 v20 z" fill="blue" stroke="lime"/>
+  <path id="same" d="M180 10 h10 v10 z" fill="#123456" stroke="#123456"/>
+  <path id="soft" d="M180 40 h10 v10 z" fill="url(#shade)"/>
+  <path id="cropped" d="M180 60 h10 v10 z" clip-path="url(#cut)"/>
+  <path id="dash" class="cut" stroke-dasharray="2 1" d="M180 80 h10"/>
+  <image id="linked" width="5" height="5" xlink:href="../../../secret.png"/>
+</svg>

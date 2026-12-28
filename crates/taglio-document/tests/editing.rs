@@ -32,10 +32,17 @@ fn every_edit_can_be_undone_and_redone() {
     let before = e.project().clone();
     type Edit = Box<dyn Fn(&mut Editor, &Resolver) -> Result<()>>;
     let edits: Vec<Edit> = vec![
-        Box::new(|e, r| e.align(r, Align::Left, false)), Box::new(|e, r| e.distribute(r, true, false)), Box::new(|e, _| e.group().map(drop)),
-        Box::new(|e, r| e.weld(r)), Box::new(|e, r| e.offset(r, 1., Join::Round, false)), Box::new(|e, r| e.convert_to_paths(r)),
-        Box::new(|e, _| e.duplicate()), Box::new(|e, _| e.delete_selected().map(drop)), Box::new(|e, _| e.make_array(ArrayLayout::Grid(GridLayout::default()), 0).map(drop)),
-        Box::new(|e, r| e.break_apart(r)), Box::new(|e, r| e.same_size(r, true)),
+        Box::new(|e, r| e.align(r, Align::Left, false)),
+        Box::new(|e, r| e.distribute(r, true, false)),
+        Box::new(|e, _| e.group().map(drop)),
+        Box::new(|e, r| e.weld(r)),
+        Box::new(|e, r| e.offset(r, 1., Join::Round, false)),
+        Box::new(|e, r| e.convert_to_paths(r)),
+        Box::new(|e, _| e.duplicate()),
+        Box::new(|e, _| e.delete_selected().map(drop)),
+        Box::new(|e, _| e.make_array(ArrayLayout::Grid(GridLayout::default()), 0).map(drop)),
+        Box::new(|e, r| e.break_apart(r)),
+        Box::new(|e, r| e.same_size(r, true)),
     ];
     for (i, f) in edits.iter().enumerate() {
         f(&mut e, &r).unwrap();
@@ -103,7 +110,11 @@ fn boolean_and_locked() {
     e.boolean(&res(&e), BoolOp::Subtract).unwrap();
     assert!((b(&e, 0).width() - 5.).abs() < 1e-6);
     let id = e.project().shapes[0].id;
-    e.edit("Lock", |p, _| { p.find_mut(id)?.locked = true; Ok(()) }).unwrap();
+    e.edit("Lock", |p, _| {
+        p.find_mut(id)?.locked = true;
+        Ok(())
+    })
+    .unwrap();
     assert!(matches!(e.group(), Err(DocumentError::Locked(_))));
     assert_eq!(e.delete_selected().unwrap(), 0);
 }
@@ -114,7 +125,13 @@ fn arrays() {
     let id = e.make_array(ArrayLayout::Grid(g), 1).unwrap();
     let r = b(&e, 0);
     assert!((r.width() - 34.).abs() < 1e-9 && (r.height() - 23.).abs() < 1e-9);
-    e.edit("Remove member", |p, _| { if let ShapeKind::Array(a) = &mut p.find_mut(id)?.kind { a.removed.push(4) } Ok(()) }).unwrap();
+    e.edit("Remove member", |p, _| {
+        if let ShapeKind::Array(a) = &mut p.find_mut(id)?.kind {
+            a.removed.push(4)
+        }
+        Ok(())
+    })
+    .unwrap();
     e.flatten_arrays(&res(&e)).unwrap();
     assert_eq!(e.project().shapes[0].children().len(), 5);
     let mut c = setup(&[(20., 0., 2.)]);
@@ -148,7 +165,11 @@ fn duplicates_and_selection_queries() {
     e.select_smaller(&r).unwrap();
     assert_eq!(e.selection().len(), 2);
     let op = e.project().operations[0].id;
-    e.edit("Fill", |p, _| { p.operation_mut(op)?.layers[0].mode = ProcessMode::Fill; Ok(()) }).unwrap();
+    e.edit("Fill", |p, _| {
+        p.operation_mut(op)?.layers[0].mode = ProcessMode::Fill;
+        Ok(())
+    })
+    .unwrap();
     let open = Shape::path(PathData::line(Point::ZERO, Point::new(5., 5.)), Some(op));
     let id = e.add(open).unwrap();
     e.select_all();
@@ -180,7 +201,14 @@ fn copies_of_converted_images_keep_the_original_picture() {
     let mut p = Project::new(100., 100.);
     let id = p.add_resource(Resource::new("photo.png", None, vec![1, 2, 3]));
     let mut s = Shape::new(ShapeKind::Rect { width: 10., height: 10., radius: 0. }, None);
-    s.backup = Some(Box::new(ShapeKind::Bitmap(BitmapShape { image: id, width: 10., height: 10., settings: Default::default(), mask: None, crop: None })));
+    s.backup = Some(Box::new(ShapeKind::Bitmap(BitmapShape {
+        image: id,
+        width: 10.,
+        height: 10.,
+        settings: Default::default(),
+        mask: None,
+        crop: None,
+    })));
     let mut e = Editor::new(p);
     e.add(s).unwrap();
     e.select_all();

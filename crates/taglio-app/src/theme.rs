@@ -18,9 +18,25 @@ pub struct CanvasColors {
 }
 pub fn canvas(dark: bool) -> CanvasColors {
     if dark {
-        CanvasColors { outside: Color32::from_rgb(24, 26, 29), page: Color32::from_rgb(38, 41, 45), grid: Color32::from_rgb(48, 52, 57), grid_major: Color32::from_rgb(62, 67, 73), border: Color32::from_rgb(120, 126, 134), select: EMBER, guide: Color32::from_rgb(0, 160, 170) }
+        CanvasColors {
+            outside: Color32::from_rgb(24, 26, 29),
+            page: Color32::from_rgb(38, 41, 45),
+            grid: Color32::from_rgb(48, 52, 57),
+            grid_major: Color32::from_rgb(62, 67, 73),
+            border: Color32::from_rgb(120, 126, 134),
+            select: EMBER,
+            guide: Color32::from_rgb(0, 160, 170),
+        }
     } else {
-        CanvasColors { outside: Color32::from_rgb(222, 220, 214), page: Color32::from_rgb(252, 251, 247), grid: Color32::from_rgb(236, 233, 225), grid_major: Color32::from_rgb(216, 212, 201), border: Color32::from_rgb(120, 116, 106), select: EMBER, guide: Color32::from_rgb(0, 140, 150) }
+        CanvasColors {
+            outside: Color32::from_rgb(222, 220, 214),
+            page: Color32::from_rgb(252, 251, 247),
+            grid: Color32::from_rgb(236, 233, 225),
+            grid_major: Color32::from_rgb(216, 212, 201),
+            border: Color32::from_rgb(120, 116, 106),
+            select: EMBER,
+            guide: Color32::from_rgb(0, 140, 150),
+        }
     }
 }
 pub fn apply(ctx: &egui::Context, dark: bool, high_contrast: bool, scale: f32) {

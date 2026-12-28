@@ -11,6 +11,7 @@ jobs:
       - uses: actions/checkout@v4
       - run: rustup toolchain install stable --profile minimal --component rustfmt,clippy && rustup default stable
       - run: cargo fmt --all --check
+      - run: python3 tools/strings.py --check
       - run: cargo clippy --workspace --all-targets --locked -- -D warnings
   test:
     strategy:

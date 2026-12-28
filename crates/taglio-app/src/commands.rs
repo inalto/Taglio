@@ -31,7 +31,13 @@ fn ok(_: &App) -> Why {
 fn sel(n: usize) -> impl Fn(&App) -> Why {
     move |a| {
         let k = a.editor.selection().len();
-        if k == 0 { Some(tr("why-select", "Select something first")) } else if k < n { Some(tr("why-select-more", "Select at least two shapes")) } else { None }
+        if k == 0 {
+            Some(tr("why-select", "Select something first"))
+        } else if k < n {
+            Some(tr("why-select-more", "Select at least two shapes"))
+        } else {
+            None
+        }
     }
 }
 fn sel1(a: &App) -> Why {
@@ -227,12 +233,22 @@ pub fn get(id: &str) -> Option<&'static Cmd> {
 /// Commands and tools for the shortcut editor.
 pub fn hotkey_commands() -> Vec<taglio_library::hotkeys::Command> {
     let tools = Tool::BAR.iter().map(|t| (t.2, t.3, tool_keys(t.0)));
-    ALL.iter().map(|c| (c.id, c.en, c.keys)).chain(tools).filter_map(|(id, en, keys)| {
-        let keys: Vec<&str> = keys.iter().map(|k| match *k { k if k.ends_with("Comma") || k.ends_with("Period") || k.ends_with("Minus") || k.ends_with("Pause") => k, k => k }).collect();
-        let keys: Vec<String> = keys.iter().map(|k| k.replace("Comma", ",").replace("Period", ".").replace("Minus", "-")).collect();
-        let good: Vec<&str> = keys.iter().map(String::as_str).filter(|k| k.parse::<taglio_library::hotkeys::Chord>().is_ok()).collect();
-        taglio_library::hotkeys::Command::new(id, &tr(id, en), "", &good).ok()
-    }).collect()
+    ALL.iter()
+        .map(|c| (c.id, c.en, c.keys))
+        .chain(tools)
+        .filter_map(|(id, en, keys)| {
+            let keys: Vec<&str> = keys
+                .iter()
+                .map(|k| match *k {
+                    k if k.ends_with("Comma") || k.ends_with("Period") || k.ends_with("Minus") || k.ends_with("Pause") => k,
+                    k => k,
+                })
+                .collect();
+            let keys: Vec<String> = keys.iter().map(|k| k.replace("Comma", ",").replace("Period", ".").replace("Minus", "-")).collect();
+            let good: Vec<&str> = keys.iter().map(String::as_str).filter(|k| k.parse::<taglio_library::hotkeys::Chord>().is_ok()).collect();
+            taglio_library::hotkeys::Command::new(id, &tr(id, en), "", &good).ok()
+        })
+        .collect()
 }
 fn tool_keys(t: Tool) -> &'static [&'static str] {
     match t {
@@ -264,7 +280,8 @@ pub fn hotkeys(a: &mut App) {
         return;
     }
     use taglio_library::hotkeys::{Chord, Key};
-    let typing = a.ctx.memory(|m| m.focused()).is_some_and(|f| a.ctx.data(|d| d.get_temp::<egui::text_edit::TextEditState>(f)).is_some()) || a.ctx.egui_wants_keyboard_input() && a.panel.text_focus;
+    let typing = a.ctx.memory(|m| m.focused()).is_some_and(|f| a.ctx.data(|d| d.get_temp::<egui::text_edit::TextEditState>(f)).is_some())
+        || a.ctx.egui_wants_keyboard_input() && a.panel.text_focus;
     let node = a.tool == Tool::Node && !a.tools.nodes.is_empty();
     let hits: Vec<String> = a.ctx.input_mut(|i| {
         let mut out = vec![];
@@ -283,7 +300,8 @@ pub fn hotkeys(a: &mut App) {
             c.meta = m.mac_cmd || (m.command && cfg!(target_os = "macos"));
             (c.alt, c.shift) = (m.alt, m.shift);
             let plain = !c.ctrl && !c.meta && !c.alt;
-            let edits_text = plain || matches!(key, egui::Key::A | egui::Key::C | egui::Key::V | egui::Key::X | egui::Key::Z | egui::Key::Y);
+            let edits_text =
+                plain || matches!(key, egui::Key::A | egui::Key::C | egui::Key::V | egui::Key::X | egui::Key::Z | egui::Key::Y);
             if typing && edits_text && !matches!(key, egui::Key::F1 | egui::Key::F5 | egui::Key::F12) {
                 return true;
             }
@@ -347,7 +365,11 @@ pub fn item(a: &mut App, ui: &mut Ui, id: &str) {
 }
 pub fn items(a: &mut App, ui: &mut Ui, ids: &[&str]) {
     for id in ids {
-        if *id == "-" { ui.separator(); } else { item(a, ui, id) }
+        if *id == "-" {
+            ui.separator();
+        } else {
+            item(a, ui, id)
+        }
     }
 }
 pub fn tool_button(a: &mut App, ui: &mut Ui, id: &str) {
@@ -365,11 +387,77 @@ pub fn tool_button(a: &mut App, ui: &mut Ui, id: &str) {
 }
 pub fn menu_bar(a: &mut App, ui: &mut Ui) {
     let menus: [(&str, &str, &[&str]); 7] = [
-        ("menu-edit", "Edit", &["undo", "redo", "-", "cut", "copy", "paste", "paste-in-place", "duplicate", "delete", "-", "select-all", "select-invert", "select-operation", "select-open-fills", "select-contained", "select-smaller", "-", "to-path", "to-bitmap", "restore-source", "break-apart", "explode", "-", "close-paths", "close-tolerance", "auto-join", "simplify", "recover-arcs", "duplicates", "overlaps", "reverse", "check-fill"]),
+        (
+            "menu-edit",
+            "Edit",
+            &[
+                "undo",
+                "redo",
+                "-",
+                "cut",
+                "copy",
+                "paste",
+                "paste-in-place",
+                "duplicate",
+                "delete",
+                "-",
+                "select-all",
+                "select-invert",
+                "select-operation",
+                "select-open-fills",
+                "select-contained",
+                "select-smaller",
+                "-",
+                "to-path",
+                "to-bitmap",
+                "restore-source",
+                "break-apart",
+                "explode",
+                "-",
+                "close-paths",
+                "close-tolerance",
+                "auto-join",
+                "simplify",
+                "recover-arcs",
+                "duplicates",
+                "overlaps",
+                "reverse",
+                "check-fill",
+            ],
+        ),
         ("menu-arrange", "Arrange", &["group", "ungroup", "auto-group", "-", "forward", "backward", "front", "back", "-"]),
-        ("menu-tools", "Tools", &["trace", "mask", "unmask", "flatten-mask", "refresh-image", "replace-image", "replace-fit", "-", "shape-maker", "generators", "nest", "-", "copy-settings", "paste-settings", "air-on", "air-off"]),
-        ("menu-laser", "Laser", &["preview", "-", "job-start", "job-pause", "job-stop", "-", "frame", "frame-hull", "home", "-", "devices"]),
-        ("menu-view", "View", &["zoom-page", "zoom-selection", "zoom-in", "zoom-out", "-", "filled", "travel", "-", "side-panels", "layout-reset"]),
+        (
+            "menu-tools",
+            "Tools",
+            &[
+                "trace",
+                "mask",
+                "unmask",
+                "flatten-mask",
+                "refresh-image",
+                "replace-image",
+                "replace-fit",
+                "-",
+                "shape-maker",
+                "generators",
+                "nest",
+                "-",
+                "copy-settings",
+                "paste-settings",
+                "air-on",
+                "air-off",
+            ],
+        ),
+        (
+            "menu-laser",
+            "Laser",
+            &["preview", "-", "job-start", "job-pause", "job-stop", "-", "frame", "frame-hull", "home", "-", "devices"],
+        ),
+        (
+            "menu-view",
+            "View",
+            &["zoom-page", "zoom-selection", "zoom-in", "zoom-out", "-", "filled", "travel", "-", "side-panels", "layout-reset"],
+        ),
         ("menu-help", "Help", &["help", "notes", "-", "support", "updates", "about"]),
         ("", "", &[]),
     ];
@@ -383,7 +471,9 @@ pub fn menu_bar(a: &mut App, ui: &mut Ui) {
                 }
                 for f in files {
                     let there = f.exists();
-                    let r = ui.add_enabled(there, egui::Button::new(f.file_name().unwrap_or_default().to_string_lossy())).on_hover_text(f.display().to_string());
+                    let r = ui
+                        .add_enabled(there, egui::Button::new(f.file_name().unwrap_or_default().to_string_lossy()))
+                        .on_hover_text(f.display().to_string());
                     if r.on_disabled_hover_text(tr("recent-missing", "The file is no longer there")).clicked() {
                         ui.close();
                         a.guard(After::Open(f));
@@ -393,19 +483,100 @@ pub fn menu_bar(a: &mut App, ui: &mut Ui) {
                     a.prefs.recent.clear();
                 }
             });
-            items(a, ui, &["-", "save", "save-as", "-", "import", "export", "export-image", "export-gcode", "-", "print", "backups", "settings", "-", "quit"]);
+            items(
+                a,
+                ui,
+                &[
+                    "-",
+                    "save",
+                    "save-as",
+                    "-",
+                    "import",
+                    "export",
+                    "export-image",
+                    "export-gcode",
+                    "-",
+                    "print",
+                    "backups",
+                    "settings",
+                    "-",
+                    "quit",
+                ],
+            );
         });
         for (key, en, list) in menus.into_iter().filter(|m| !m.0.is_empty()) {
             ui.menu_button(tr(key, en), |ui| {
                 egui::ScrollArea::vertical().max_height(ui.ctx().content_rect().height() - 60.0).show(ui, |ui| {
                     items(a, ui, list);
                     if key == "menu-arrange" {
-                        ui.menu_button(tr("menu-align", "Align"), |ui| items(a, ui, &["align-left", "align-right", "align-top", "align-bottom", "align-h", "align-v", "align-center"]));
-                        ui.menu_button(tr("menu-page", "Move to page"), |ui| items(a, ui, &["page-center", "page-bl", "page-br", "page-tl", "page-tr", "-", "dock-left", "dock-right", "dock-up", "dock-down"]));
+                        ui.menu_button(tr("menu-align", "Align"), |ui| {
+                            items(a, ui, &["align-left", "align-right", "align-top", "align-bottom", "align-h", "align-v", "align-center"])
+                        });
+                        ui.menu_button(tr("menu-page", "Move to page"), |ui| {
+                            items(
+                                a,
+                                ui,
+                                &[
+                                    "page-center",
+                                    "page-bl",
+                                    "page-br",
+                                    "page-tl",
+                                    "page-tr",
+                                    "-",
+                                    "dock-left",
+                                    "dock-right",
+                                    "dock-up",
+                                    "dock-down",
+                                ],
+                            )
+                        });
                         if !a.prefs.general.beginner_mode {
-                            ui.menu_button(tr("menu-distribute", "Distribute"), |ui| items(a, ui, &["distribute-h", "distribute-v", "space-h", "space-v", "-", "same-width", "same-height", "-", "together-h", "together-v"]));
+                            ui.menu_button(tr("menu-distribute", "Distribute"), |ui| {
+                                items(
+                                    a,
+                                    ui,
+                                    &[
+                                        "distribute-h",
+                                        "distribute-v",
+                                        "space-h",
+                                        "space-v",
+                                        "-",
+                                        "same-width",
+                                        "same-height",
+                                        "-",
+                                        "together-h",
+                                        "together-v",
+                                    ],
+                                )
+                            });
                         }
-                        items(a, ui, &["-", "flip-h", "flip-v", "rotate-ccw", "rotate-cw", "-", "union", "subtract", "intersect", "weld", "cut-shapes", "offset", "slots", "-", "grid-array", "circular-array", "copy-along", "exit-array", "flatten-array", "-", "taper"]);
+                        items(
+                            a,
+                            ui,
+                            &[
+                                "-",
+                                "flip-h",
+                                "flip-v",
+                                "rotate-ccw",
+                                "rotate-cw",
+                                "-",
+                                "union",
+                                "subtract",
+                                "intersect",
+                                "weld",
+                                "cut-shapes",
+                                "offset",
+                                "slots",
+                                "-",
+                                "grid-array",
+                                "circular-array",
+                                "copy-along",
+                                "exit-array",
+                                "flatten-array",
+                                "-",
+                                "taper",
+                            ],
+                        );
                     }
                     if key == "menu-tools" {
                         ui.separator();
@@ -426,9 +597,34 @@ pub fn menu_bar(a: &mut App, ui: &mut Ui) {
     });
 }
 pub fn context_menu(a: &mut App, ui: &mut Ui) {
-    items(a, ui, &["cut", "copy", "paste", "duplicate", "delete", "-", "group", "ungroup", "to-path", "-", "flip-h", "flip-v", "-", "zoom-selection"]);
+    items(
+        a,
+        ui,
+        &[
+            "cut",
+            "copy",
+            "paste",
+            "duplicate",
+            "delete",
+            "-",
+            "group",
+            "ungroup",
+            "to-path",
+            "-",
+            "flip-h",
+            "flip-v",
+            "-",
+            "zoom-selection",
+        ],
+    );
     let locked = a.editor.selected().iter().any(|s| s.locked);
-    if ui.add_enabled(!a.editor.selection().is_empty(), egui::Button::new(if locked { tr("unlock-shapes", "Unlock") } else { tr("lock-shapes", "Lock") })).clicked() {
+    if ui
+        .add_enabled(
+            !a.editor.selection().is_empty(),
+            egui::Button::new(if locked { tr("unlock-shapes", "Unlock") } else { tr("lock-shapes", "Lock") }),
+        )
+        .clicked()
+    {
         set_locked(a, !locked);
         ui.close();
     }
@@ -436,7 +632,14 @@ pub fn context_menu(a: &mut App, ui: &mut Ui) {
         return;
     }
     if ui.button(tr("unlock-all", "Unlock everything")).clicked() {
-        a.edit("Unlock", |p, _| { p.shapes.iter_mut().for_each(|s| if s.locked { Arc::make_mut(s).locked = false }); Ok(()) });
+        a.edit("Unlock", |p, _| {
+            p.shapes.iter_mut().for_each(|s| {
+                if s.locked {
+                    Arc::make_mut(s).locked = false
+                }
+            });
+            Ok(())
+        });
         ui.close();
     }
 }
@@ -476,7 +679,11 @@ fn has_array(a: &App) -> Why {
     if a.editor.selected().iter().any(|s| matches!(s.kind, ShapeKind::Array(_))) { None } else { Some(tr("why-array", "Select an array")) }
 }
 fn has_backup(a: &App) -> Why {
-    if a.editor.selected().iter().any(|s| s.backup.is_some()) { None } else { Some(tr("why-backup", "The selection was not converted from text or a shape")) }
+    if a.editor.selected().iter().any(|s| s.backup.is_some()) {
+        None
+    } else {
+        Some(tr("why-backup", "The selection was not converted from text or a shape"))
+    }
 }
 fn restore_source(a: &mut App) {
     a.edit("Restore source", |p, sel| {
@@ -514,11 +721,27 @@ fn dock(a: &mut App, dx: f64, dy: f64) {
     let ids = a.editor.selection().clone();
     let Some(b) = a.scene.bounds(ids.iter().copied()) else { return };
     let page = a.editor.project().workspace_rect();
-    let mut d = if dx > 0.0 { page.x1 - b.x1 } else if dx < 0.0 { b.x0 - page.x0 } else if dy > 0.0 { page.y1 - b.y1 } else { b.y0 - page.y0 };
+    let mut d = if dx > 0.0 {
+        page.x1 - b.x1
+    } else if dx < 0.0 {
+        b.x0 - page.x0
+    } else if dy > 0.0 {
+        page.y1 - b.y1
+    } else {
+        b.y0 - page.y0
+    };
     for s in a.editor.project().shapes.iter().filter(|s| s.visible && !ids.contains(&s.id)) {
         let Some(o) = a.scene.get(s.id).and_then(|s| s.bounds) else { continue };
         let beside = if dx != 0.0 { o.y0 < b.y1 && o.y1 > b.y0 } else { o.x0 < b.x1 && o.x1 > b.x0 };
-        let gap = if dx > 0.0 { o.x0 - b.x1 } else if dx < 0.0 { b.x0 - o.x1 } else if dy > 0.0 { o.y0 - b.y1 } else { b.y0 - o.y1 };
+        let gap = if dx > 0.0 {
+            o.x0 - b.x1
+        } else if dx < 0.0 {
+            b.x0 - o.x1
+        } else if dy > 0.0 {
+            o.y0 - b.y1
+        } else {
+            b.y0 - o.y1
+        };
         if beside && gap >= -1e-9 {
             d = d.min(gap);
         }
@@ -528,10 +751,18 @@ fn dock(a: &mut App, dx: f64, dy: f64) {
 fn mask_pair(a: &App) -> Why {
     let s = a.editor.selected();
     let images = s.iter().filter(|s| matches!(s.kind, ShapeKind::Bitmap(_))).count();
-    if s.len() >= 2 && images == 1 && !s.iter().any(|s| matches!(s.kind, ShapeKind::Model(_))) { None } else { Some(tr("why-mask", "Select one image and the closed shapes to use as mask")) }
+    if s.len() >= 2 && images == 1 && !s.iter().any(|s| matches!(s.kind, ShapeKind::Model(_))) {
+        None
+    } else {
+        Some(tr("why-mask", "Select one image and the closed shapes to use as mask"))
+    }
 }
 fn has_mask(a: &App) -> Why {
-    if a.editor.selected().iter().any(|s| matches!(&s.kind, ShapeKind::Bitmap(b) if b.mask.is_some() || b.crop.is_some())) { None } else { Some(tr("why-masked", "Select an image with a mask")) }
+    if a.editor.selected().iter().any(|s| matches!(&s.kind, ShapeKind::Bitmap(b) if b.mask.is_some() || b.crop.is_some())) {
+        None
+    } else {
+        Some(tr("why-masked", "Select an image with a mask"))
+    }
 }
 fn apply_mask(a: &mut App) {
     a.arrange(|e, r| {
@@ -571,7 +802,8 @@ fn flatten_mask(a: &mut App) {
         for id in sel.clone() {
             let ShapeKind::Bitmap(b) = &p.find(id).ok_or(DocumentError::NoSuchShape)?.kind else { continue };
             let src = p.resources.get(&b.image).ok_or_else(|| DocumentError::Invalid("the image is missing".into()))?.clone();
-            let out = taglio_raster::flatten_mask(&src.bytes, b.width, b.height, b.mask.as_ref(), b.crop.as_ref()).map_err(|e| DocumentError::Invalid(e.to_string()))?;
+            let out = taglio_raster::flatten_mask(&src.bytes, b.width, b.height, b.mask.as_ref(), b.crop.as_ref())
+                .map_err(|e| DocumentError::Invalid(e.to_string()))?;
             let new = p.add_resource(Resource::new(format!("{} (masked)", src.name), None, out));
             if let ShapeKind::Bitmap(b) = &mut p.find_mut(id)?.kind {
                 (b.image, b.mask, b.crop) = (new, None, None);

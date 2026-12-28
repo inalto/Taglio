@@ -53,7 +53,9 @@ fn mask(p: &PathData, rot: f64, grow: f64, cell: f64) -> Option<Mask> {
     closed.retain(|c| c.closed);
     // Outer boundaries only: parts are not nested into holes of other parts.
     let mut regs = offset_regions(&regions(&closed), grow, Join::Round, cell / 4.0);
-    if !open.is_empty() && let Ok(s) = stroke(&PathData::from_polylines(open), grow.max(cell / 4.0), Join::Round, cell / 4.0) {
+    if !open.is_empty()
+        && let Ok(s) = stroke(&PathData::from_polylines(open), grow.max(cell / 4.0), Join::Round, cell / 4.0)
+    {
         regs.extend(regions(&s.flatten(cell / 4.0)));
     }
     let outers: Vec<Vec<Point>> = regs.into_iter().filter_map(|r| r.into_iter().next()).collect();
@@ -66,10 +68,12 @@ fn mask(p: &PathData, rot: f64, grow: f64, cell: f64) -> Option<Mask> {
         for (r, row) in rows.iter_mut().enumerate() {
             let (y0, y1) = (b.y0 + r as f64 * cell, b.y0 + (r + 1) as f64 * cell);
             for y in [y0, (y0 + y1) / 2.0, y1] {
-                let mut xs: Vec<f64> = (0..n).filter_map(|i| {
-                    let (p, q) = (o[i], o[(i + 1) % n]);
-                    ((p.y > y) != (q.y > y)).then(|| p.x + (y - p.y) / (q.y - p.y) * (q.x - p.x))
-                }).collect();
+                let mut xs: Vec<f64> = (0..n)
+                    .filter_map(|i| {
+                        let (p, q) = (o[i], o[(i + 1) % n]);
+                        ((p.y > y) != (q.y > y)).then(|| p.x + (y - p.y) / (q.y - p.y) * (q.x - p.x))
+                    })
+                    .collect();
                 xs.sort_by(f64::total_cmp);
                 row.extend(xs.as_chunks::<2>().0.iter().map(|c| (c[0], c[1])));
             }
@@ -85,18 +89,24 @@ fn mask(p: &PathData, rot: f64, grow: f64, cell: f64) -> Option<Mask> {
             }
         }
     }
-    let rows = rows.into_iter().map(|r: Vec<(f64, f64)>| {
-        let mut s: Vec<(usize, usize)> = r.into_iter().map(|(a, c)| (((a - b.x0) / cell).floor().max(0.0) as usize, ((c - b.x0) / cell).floor() as usize + 1)).collect();
-        s.sort_unstable();
-        let mut o: Vec<(usize, usize)> = vec![];
-        for (a, c) in s {
-            match o.last_mut() {
-                Some(l) if a <= l.1 => l.1 = l.1.max(c),
-                _ => o.push((a, c)),
+    let rows = rows
+        .into_iter()
+        .map(|r: Vec<(f64, f64)>| {
+            let mut s: Vec<(usize, usize)> = r
+                .into_iter()
+                .map(|(a, c)| (((a - b.x0) / cell).floor().max(0.0) as usize, ((c - b.x0) / cell).floor() as usize + 1))
+                .collect();
+            s.sort_unstable();
+            let mut o: Vec<(usize, usize)> = vec![];
+            for (a, c) in s {
+                match o.last_mut() {
+                    Some(l) if a <= l.1 => l.1 = l.1.max(c),
+                    _ => o.push((a, c)),
+                }
             }
-        }
-        o
-    }).collect();
+            o
+        })
+        .collect();
     Some(Mask { w, h, rows, m: Affine::translate((-b.x0, -b.y0)) * m })
 }
 /// Nest parts on a sheet. `progress` receives 0..1 and returns false to cancel.
@@ -194,7 +204,9 @@ mod tests {
     }
     #[test]
     fn parts_do_not_touch_and_stay_inside() {
-        let parts: Vec<PathData> = (0..12).map(|i| if i % 2 == 0 { PathData::rect(Rect::new(0., 0., 30., 10.), 0.) } else { PathData::ellipse(Point::ZERO, 8., 8.) }).collect();
+        let parts: Vec<PathData> = (0..12)
+            .map(|i| if i % 2 == 0 { PathData::rect(Rect::new(0., 0., 30., 10.), 0.) } else { PathData::ellipse(Point::ZERO, 8., 8.) })
+            .collect();
         let r = nest(&parts, &params(), &mut |_| true).unwrap();
         let placed: Vec<PathData> = parts.iter().zip(&r.placements).map(|(p, m)| p.transformed(m.expect("fits"))).collect();
         for (i, a) in placed.iter().enumerate() {

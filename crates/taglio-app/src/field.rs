@@ -98,7 +98,18 @@ pub struct Num<'a> {
 }
 impl<'a> Num<'a> {
     pub fn new(value: &'a mut f64) -> Self {
-        Self { value, min: f64::MIN, max: f64::MAX, decimals: 2, suffix: "", factor: 1.0, width: 64.0, unit_mm: 1.0, mixed: false, label: None }
+        Self {
+            value,
+            min: f64::MIN,
+            max: f64::MAX,
+            decimals: 2,
+            suffix: "",
+            factor: 1.0,
+            width: 64.0,
+            unit_mm: 1.0,
+            mixed: false,
+            label: None,
+        }
     }
     /// Allowed range in stored units.
     pub fn range(mut self, min: f64, max: f64) -> Self {
@@ -155,23 +166,32 @@ impl<'a> Num<'a> {
             let v = eval(t, self.unit_mm)? / self.factor;
             if v < self.min - 1e-9 || v > self.max + 1e-9 {
                 let (a, b) = (self.min * self.factor, self.max * self.factor);
-                return Err(if self.max > 1e15 { format!("must be at least {a:.4}") } else if self.min < -1e15 { format!("must be at most {b:.4}") } else { format!("allowed range: {a:.4} to {b:.4}") });
+                return Err(if self.max > 1e15 {
+                    format!("must be at least {a:.4}")
+                } else if self.min < -1e15 {
+                    format!("must be at most {b:.4}")
+                } else {
+                    format!("allowed range: {a:.4} to {b:.4}")
+                });
             }
             Ok(v)
         };
         let error = editing.as_ref().and_then(|t| check(t).err());
-        let mut edit = egui::TextEdit::singleline(&mut text).id(id.with("edit")).desired_width(self.width).align(egui::Align2::RIGHT_CENTER);
+        let mut edit =
+            egui::TextEdit::singleline(&mut text).id(id.with("edit")).desired_width(self.width).align(egui::Align2::RIGHT_CENTER);
         if error.is_some() {
             edit = edit.text_color(Color32::from_rgb(220, 50, 40));
         }
-        let mut r = ui.horizontal(|ui| {
-            ui.spacing_mut().item_spacing.x = 3.0;
-            let r = ui.add(edit);
-            if !self.suffix.is_empty() {
-                ui.add(egui::Label::new(egui::RichText::new(self.suffix).small().weak()).selectable(false));
-            }
-            r
-        }).inner;
+        let mut r = ui
+            .horizontal(|ui| {
+                ui.spacing_mut().item_spacing.x = 3.0;
+                let r = ui.add(edit);
+                if !self.suffix.is_empty() {
+                    ui.add(egui::Label::new(egui::RichText::new(self.suffix).small().weak()).selectable(false));
+                }
+                r
+            })
+            .inner;
         if let Some(l) = self.label {
             r.widget_info(|| egui::WidgetInfo::labeled(egui::accesskit::Role::TextInput, true, l));
         }
@@ -182,7 +202,9 @@ impl<'a> Num<'a> {
         }
         if r.lost_focus() {
             let cancelled = ui.input(|i| i.key_pressed(egui::Key::Escape));
-            if let (false, Some(Ok(v))) = (cancelled, editing.as_deref().map(check)) && (v != *self.value || self.mixed) {
+            if let (false, Some(Ok(v))) = (cancelled, editing.as_deref().map(check))
+                && (v != *self.value || self.mixed)
+            {
                 *self.value = v;
                 r.mark_changed();
             }
@@ -191,7 +213,9 @@ impl<'a> Num<'a> {
         // Up and down step by one unit in the last useful digit.
         if r.has_focus() {
             let step = ui.input(|i| i32::from(i.key_pressed(egui::Key::ArrowUp)) - i32::from(i.key_pressed(egui::Key::ArrowDown)));
-            if step != 0 && let Ok(v) = check(&text) {
+            if step != 0
+                && let Ok(v) = check(&text)
+            {
                 let v = v + step as f64 / self.factor;
                 if v >= self.min && v <= self.max {
                     *self.value = v;
@@ -201,7 +225,12 @@ impl<'a> Num<'a> {
             }
         }
         if let Some(e) = error {
-            ui.painter().rect_stroke(r.rect.expand(1.0), 3.0, egui::Stroke::new(1.5, Color32::from_rgb(220, 50, 40)), egui::StrokeKind::Outside);
+            ui.painter().rect_stroke(
+                r.rect.expand(1.0),
+                3.0,
+                egui::Stroke::new(1.5, Color32::from_rgb(220, 50, 40)),
+                egui::StrokeKind::Outside,
+            );
             r = r.on_hover_text(e);
         }
         r

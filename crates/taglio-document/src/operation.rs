@@ -5,9 +5,36 @@ use taglio_geometry::units::{Degrees, Millis, Mm, MmPerSec, Percent};
 
 /// Taglio's own 30-colour palette: ten hues in three tones.
 pub const PALETTE: [[u8; 3]; 30] = [
-    [30, 34, 42], [214, 48, 49], [26, 115, 196], [22, 138, 86], [214, 122, 18], [128, 66, 190], [0, 140, 150], [200, 44, 130], [120, 88, 52], [96, 108, 122],
-    [70, 76, 92], [240, 98, 88], [74, 160, 236], [70, 184, 124], [242, 166, 60], [168, 116, 226], [44, 184, 192], [234, 96, 170], [166, 128, 84], [140, 152, 166],
-    [10, 60, 120], [140, 20, 36], [12, 84, 60], [150, 78, 0], [82, 34, 134], [0, 92, 104], [140, 18, 88], [84, 58, 28], [104, 130, 20], [180, 180, 40],
+    [30, 34, 42],
+    [214, 48, 49],
+    [26, 115, 196],
+    [22, 138, 86],
+    [214, 122, 18],
+    [128, 66, 190],
+    [0, 140, 150],
+    [200, 44, 130],
+    [120, 88, 52],
+    [96, 108, 122],
+    [70, 76, 92],
+    [240, 98, 88],
+    [74, 160, 236],
+    [70, 184, 124],
+    [242, 166, 60],
+    [168, 116, 226],
+    [44, 184, 192],
+    [234, 96, 170],
+    [166, 128, 84],
+    [140, 152, 166],
+    [10, 60, 120],
+    [140, 20, 36],
+    [12, 84, 60],
+    [150, 78, 0],
+    [82, 34, 134],
+    [0, 92, 104],
+    [140, 18, 88],
+    [84, 58, 28],
+    [104, 130, 20],
+    [180, 180, 40],
 ];
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Hash, Serialize, Deserialize)]
@@ -38,7 +65,17 @@ pub struct FillSettings {
 }
 impl Default for FillSettings {
     fn default() -> Self {
-        Self { interval: Mm(0.1), angle: Degrees(0.0), cross_hatch: false, angle_increment: Degrees(0.0), overscan: Mm(2.5), bidirectional: true, flood: false, auto_rotate: false, group_all: true }
+        Self {
+            interval: Mm(0.1),
+            angle: Degrees(0.0),
+            cross_hatch: false,
+            angle_increment: Degrees(0.0),
+            overscan: Mm(2.5),
+            bidirectional: true,
+            flood: false,
+            auto_rotate: false,
+            group_all: true,
+        }
     }
 }
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Default, Serialize, Deserialize)]
@@ -135,10 +172,25 @@ pub struct ProcessSettings {
 impl Default for ProcessSettings {
     fn default() -> Self {
         Self {
-            mode: ProcessMode::Line, enabled: true, speed: MmPerSec(20.0), min_power: Percent(0.0), max_power: Percent(20.0), passes: 1,
-            z_offset: Mm(0.0), z_step: Mm(0.0), air_assist: false, pierce: Millis(0.0), kerf: Mm(0.0), overcut: Mm(0.0),
-            direction: Direction::AsDrawn, lead_in: Default::default(), lead_out: Default::default(), tabs: Default::default(),
-            fill: Default::default(), max_rings: None, source: Default::default(),
+            mode: ProcessMode::Line,
+            enabled: true,
+            speed: MmPerSec(20.0),
+            min_power: Percent(0.0),
+            max_power: Percent(20.0),
+            passes: 1,
+            z_offset: Mm(0.0),
+            z_step: Mm(0.0),
+            air_assist: false,
+            pierce: Millis(0.0),
+            kerf: Mm(0.0),
+            overcut: Mm(0.0),
+            direction: Direction::AsDrawn,
+            lead_in: Default::default(),
+            lead_out: Default::default(),
+            tabs: Default::default(),
+            fill: Default::default(),
+            max_rings: None,
+            source: Default::default(),
         }
     }
 }
@@ -150,7 +202,11 @@ impl ProcessSettings {
     /// Human-readable problems; empty when valid.
     pub fn problems(&self) -> Vec<String> {
         let mut v = vec![];
-        let mut bad = |c: bool, m: &str| if c { v.push(m.to_owned()) };
+        let mut bad = |c: bool, m: &str| {
+            if c {
+                v.push(m.to_owned())
+            }
+        };
         let num = |x: f64| x.is_finite();
         bad(!(num(self.speed.0) && self.speed.0 > 0.0), "speed must be greater than zero");
         bad(self.min_power.fraction().is_err(), "minimum power must be 0-100 %");
@@ -166,7 +222,10 @@ impl ProcessSettings {
         bad(self.tabs.enabled && !(self.tabs.width.0 > 0.0), "tab width must be greater than zero");
         bad(self.tabs.power.fraction().is_err(), "tab power must be 0-100 %");
         bad(self.tabs.enabled && self.tabs.perforation.is_some_and(|p| !(p.0 > 0.0)), "perforation length must be greater than zero");
-        bad(self.tabs.enabled && matches!(self.tabs.placement, TabPlacement::Spacing(s) if !(s.0 > self.tabs.width.0)), "tab spacing must exceed the tab width");
+        bad(
+            self.tabs.enabled && matches!(self.tabs.placement, TabPlacement::Spacing(s) if !(s.0 > self.tabs.width.0)),
+            "tab spacing must exceed the tab width",
+        );
         bad(self.lead_in.enabled && !(self.lead_in.length.0 > 0.0), "lead-in length must be greater than zero");
         bad(self.lead_out.enabled && !(self.lead_out.length.0 > 0.0), "lead-out length must be greater than zero");
         v
@@ -196,8 +255,14 @@ pub struct Operation {
 impl Operation {
     pub fn new(index: usize, mode: ProcessMode) -> Self {
         Self {
-            id: OperationId::new(), name: format!("Operation {}", index + 1), color: PALETTE[index % PALETTE.len()],
-            visible: true, output: true, priority: 0, preset: None, layers: vec![ProcessSettings::with_mode(mode)],
+            id: OperationId::new(),
+            name: format!("Operation {}", index + 1),
+            color: PALETTE[index % PALETTE.len()],
+            visible: true,
+            output: true,
+            priority: 0,
+            preset: None,
+            layers: vec![ProcessSettings::with_mode(mode)],
         }
     }
     pub fn fills(&self) -> bool {

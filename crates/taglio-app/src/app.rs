@@ -11,6 +11,7 @@ use crate::textures::Textures;
 use crate::tools::{Tool, ToolState};
 use eframe::egui;
 use std::path::{Path, PathBuf};
+use std::result::Result;
 use std::sync::Arc;
 use std::time::{Duration, Instant};
 use taglio_document::device::DeviceProfile;
@@ -18,7 +19,6 @@ use taglio_document::editor::Clip;
 use taglio_document::geometry::{Affine, PathData, Point};
 use taglio_document::plan::ToolpathPlan;
 use taglio_document::resolve::Resolver;
-use std::result::Result;
 use taglio_document::*;
 use taglio_library::art::ArtShelf;
 use taglio_library::checklist::Checklist;
@@ -110,7 +110,10 @@ impl App {
                 l.value
             }
             Err(e) => {
-                warnings.push(format!("{}: {e}", tr("prefs-damaged", "The preferences could not be read; defaults are used and the file is kept")));
+                warnings.push(format!(
+                    "{}: {e}",
+                    tr("prefs-damaged", "The preferences could not be read; defaults are used and the file is kept")
+                ));
                 Preferences::default()
             }
         };
@@ -126,7 +129,9 @@ impl App {
             }
         };
         let mut hotkeys = Hotkeys::new(crate::commands::hotkey_commands(), Platform::current());
-        if dirs.hotkeys_file().exists() && let Err(e) = hotkeys.load(&dirs.hotkeys_file()) {
+        if dirs.hotkeys_file().exists()
+            && let Err(e) = hotkeys.load(&dirs.hotkeys_file())
+        {
             warnings.push(e.to_string());
         }
         let mut art = ArtShelf::default();
@@ -141,12 +146,52 @@ impl App {
         let project = new_project(&prefs, device.as_ref());
         let current_op = project.operations.first().map(|o| o.id);
         let mut a = Self {
-            ctx: ctx.clone(), editor: Editor::new(project), file: None, view: View::default(), frame_page: true, tool: Tool::Select, tools: ToolState::default(), scene: Scene::default(),
-            textures: Textures::default(), text: Arc::new(TextEngine::empty()), text_salt: 0, text_defaults: TextShape::default(), focus_text: false, filled_view: false, show_travel: false,
-            cursor: None, status: String::new(), current_op, clip: None, op_clip: None, keep_aspect: true, dock: crate::panels::default_layout(prefs.general.beginner_mode), prefs_saved: String::new(),
-            prefs, dirs, hotkeys, materials, art, art_textures: Default::default(), panel: Default::default(), jobs: vec![], toasts: vec![], log: vec![], plan: None, plan_revision: None,
-            preview: PreviewState::default(), machine: Machine::default(), camera: CameraPanel::default(), production: Default::default(), checklist: Checklist::new(&[]), dialog: None, after_save: None, quitting: false,
-            autosave_at: Instant::now(), autosave_revision: 0, bridge: None,
+            ctx: ctx.clone(),
+            editor: Editor::new(project),
+            file: None,
+            view: View::default(),
+            frame_page: true,
+            tool: Tool::Select,
+            tools: ToolState::default(),
+            scene: Scene::default(),
+            textures: Textures::default(),
+            text: Arc::new(TextEngine::empty()),
+            text_salt: 0,
+            text_defaults: TextShape::default(),
+            focus_text: false,
+            filled_view: false,
+            show_travel: false,
+            cursor: None,
+            status: String::new(),
+            current_op,
+            clip: None,
+            op_clip: None,
+            keep_aspect: true,
+            dock: crate::panels::default_layout(prefs.general.beginner_mode),
+            prefs_saved: String::new(),
+            prefs,
+            dirs,
+            hotkeys,
+            materials,
+            art,
+            art_textures: Default::default(),
+            panel: Default::default(),
+            jobs: vec![],
+            toasts: vec![],
+            log: vec![],
+            plan: None,
+            plan_revision: None,
+            preview: PreviewState::default(),
+            machine: Machine::default(),
+            camera: CameraPanel::default(),
+            production: Default::default(),
+            checklist: Checklist::new(&[]),
+            dialog: None,
+            after_save: None,
+            quitting: false,
+            autosave_at: Instant::now(),
+            autosave_revision: 0,
+            bridge: None,
         };
         if let Some(l) = a.prefs.layouts.get("last").and_then(|v| crate::panels::stored_layout(v.clone())) {
             a.dock = l;
@@ -175,7 +220,12 @@ impl App {
         }
     }
     pub fn apply_theme(&self) {
-        crate::theme::apply(&self.ctx, self.dark(), self.prefs.appearance.theme == Theme::HighContrast, self.prefs.appearance.ui_scale as f32);
+        crate::theme::apply(
+            &self.ctx,
+            self.dark(),
+            self.prefs.appearance.theme == Theme::HighContrast,
+            self.prefs.appearance.ui_scale as f32,
+        );
     }
     fn load_fonts(&mut self) {
         let extra = self.prefs.paths.fonts.clone();
@@ -207,7 +257,7 @@ impl App {
     pub fn device(&self) -> DeviceProfile {
         self.prefs.selected().cloned().unwrap_or_else(|| {
             let (width, height) = self.editor.project().workspace;
-            DeviceProfile { width, height, ..Default::default() }
+            DeviceProfile { id: DeviceId::from_name("offline"), width, height, ..Default::default() }
         })
     }
     /// Local date and time for variable text; whole minutes so that cached outlines stay valid.
@@ -250,14 +300,20 @@ impl App {
         let p = self.editor.project().clone();
         let now = self.now();
         // The clock only matters when some text uses it; hashing the minute keeps dates current.
-        let salt = self.text_salt.wrapping_mul(1 << 20) ^ (content_hash(&now).bytes().take(8).fold(0u64, |a, b| a.wrapping_mul(31) + b as u64));
+        let salt =
+            self.text_salt.wrapping_mul(1 << 20) ^ (content_hash(&now).bytes().take(8).fold(0u64, |a, b| a.wrapping_mul(31) + b as u64));
         self.scene.update(&p, self.editor.revision(), salt, &Resolver::new(&*self.text, &p, &now));
     }
     pub fn edit(&mut self, label: &str, f: impl FnOnce(&mut Project, &mut Selection) -> taglio_document::Result<()>) -> bool {
         let r = self.editor.edit(label, f);
         self.report(r).is_some()
     }
-    pub fn edit_key(&mut self, label: &str, key: &str, f: impl FnOnce(&mut Project, &mut Selection) -> taglio_document::Result<()>) -> bool {
+    pub fn edit_key(
+        &mut self,
+        label: &str,
+        key: &str,
+        f: impl FnOnce(&mut Project, &mut Selection) -> taglio_document::Result<()>,
+    ) -> bool {
         let r = self.editor.edit_with(label, Some(key), f);
         self.report(r).is_some()
     }
@@ -278,7 +334,11 @@ impl App {
         let current = self.current_op.filter(|o| self.editor.project().operation(*o).is_some());
         let r = self.editor.edit("Add shape", |p, sel| {
             let is_image = |o: &Operation| o.layers.iter().any(|l| l.mode == ProcessMode::Image);
-            let op = match current.and_then(|c| p.operation(c)).filter(|o| is_image(o) == raster).or_else(|| p.operations.iter().find(|o| is_image(o) == raster)) {
+            let op = match current
+                .and_then(|c| p.operation(c))
+                .filter(|o| is_image(o) == raster)
+                .or_else(|| p.operations.iter().find(|o| is_image(o) == raster))
+            {
                 Some(o) => o.id,
                 None => {
                     let used: Vec<_> = p.operations.iter().map(|o| o.color).collect();
@@ -325,7 +385,12 @@ impl App {
         });
     }
     // ----- background jobs
-    pub fn spawn(&mut self, title: &str, kind: &'static str, f: impl FnOnce(&Reporter) -> Box<dyn FnOnce(&mut App) + Send> + Send + 'static) {
+    pub fn spawn(
+        &mut self,
+        title: &str,
+        kind: &'static str,
+        f: impl FnOnce(&Reporter) -> Box<dyn FnOnce(&mut App) + Send> + Send + 'static,
+    ) {
         self.jobs.push(Job::spawn(&self.ctx, title, kind, f));
     }
     pub fn busy(&self, kind: &str) -> bool {
@@ -344,7 +409,11 @@ impl App {
     }
     // ----- files
     pub fn title(&self) -> String {
-        let name = self.file.as_ref().and_then(|f| f.file_name()).map_or_else(|| tr("untitled", "Untitled").into_owned(), |n| n.to_string_lossy().into_owned());
+        let name = self
+            .file
+            .as_ref()
+            .and_then(|f| f.file_name())
+            .map_or_else(|| tr("untitled", "Untitled").into_owned(), |n| n.to_string_lossy().into_owned());
         format!("{}{name} — Taglio", if self.editor.is_dirty() { "• " } else { "" })
     }
     /// Run `next`, asking first when there are unsaved changes.
@@ -419,7 +488,12 @@ impl App {
         let path = match self.file.clone().filter(|_| !as_new) {
             Some(p) => p,
             None => {
-                let mut d = rfd::FileDialog::new().add_filter("Taglio", &["taglio"]).set_file_name(if self.editor.project().name.is_empty() { "project.taglio".into() } else { format!("{}.taglio", self.editor.project().name) });
+                let mut d =
+                    rfd::FileDialog::new().add_filter("Taglio", &["taglio"]).set_file_name(if self.editor.project().name.is_empty() {
+                        "project.taglio".into()
+                    } else {
+                        format!("{}.taglio", self.editor.project().name)
+                    });
                 if let Some(p) = &self.prefs.paths.projects {
                     d = d.set_directory(p);
                 }
@@ -466,46 +540,65 @@ impl App {
         let (p, a, orig) = (self.editor.project().clone(), self.autosave(), self.file.clone());
         self.spawn(&tr("job-autosave", "Saving recovery copy"), "autosave", move |_| {
             let r = a.snapshot(&p, orig.as_deref(), clock().timestamp_millis() as u64);
-            Box::new(move |a| { a.report(r.map_err(|e| format!("{}: {e}", tr("autosave-failed", "The recovery copy could not be written")))); })
+            Box::new(move |a| {
+                a.report(r.map_err(|e| format!("{}: {e}", tr("autosave-failed", "The recovery copy could not be written"))));
+            })
         });
     }
     pub fn import(&mut self, path: PathBuf, options: taglio_io::ImportOptions) {
         if path.extension().is_some_and(|e| e.eq_ignore_ascii_case("taglio")) {
             return self.guard(After::Open(path));
         }
-        self.spawn(&format!("{} {}", tr("job-import", "Importing"), path.file_name().unwrap_or_default().to_string_lossy()), "import", move |r| {
-            let out = taglio_io::import(&path, &options, &mut |f| r.tick("", f));
-            Box::new(move |a| match out {
-                Ok(i) => {
-                    let page = a.editor.project().workspace_rect();
-                    let r = a.editor.edit("Import", |p, sel| {
-                        let ids = taglio_library::art::insert_fragment(&i.project, p, (0.0, 0.0), taglio_library::art::OperationPolicy::MatchColor);
-                        *sel = ids.into_iter().collect();
-                        Ok(())
-                    });
-                    if a.report(r).is_none() {
-                        return;
+        self.spawn(
+            &format!("{} {}", tr("job-import", "Importing"), path.file_name().unwrap_or_default().to_string_lossy()),
+            "import",
+            move |r| {
+                let out = taglio_io::import(&path, &options, &mut |f| r.tick("", f));
+                Box::new(move |a| match out {
+                    Ok(i) => {
+                        let page = a.editor.project().workspace_rect();
+                        let r = a.editor.edit("Import", |p, sel| {
+                            let ids = taglio_library::art::insert_fragment(
+                                &i.project,
+                                p,
+                                (0.0, 0.0),
+                                taglio_library::art::OperationPolicy::MatchColor,
+                            );
+                            *sel = ids.into_iter().collect();
+                            Ok(())
+                        });
+                        if a.report(r).is_none() {
+                            return;
+                        }
+                        a.refresh_scene();
+                        // Artwork far outside the page is brought into view.
+                        if let Some(b) = a.scene.bounds(a.editor.selection().iter().copied())
+                            && b.intersect(page).is_zero_area()
+                            && b.width() < 1e6
+                        {
+                            let d = page.center() - b.center();
+                            a.apply(|e| e.transform_selection(Affine::translate(d), "Import", None));
+                        }
+                        a.dialog = Some(Dialog::Report { title: tr("import-report", "Import report").into_owned(), report: i.report });
                     }
-                    a.refresh_scene();
-                    // Artwork far outside the page is brought into view.
-                    if let Some(b) = a.scene.bounds(a.editor.selection().iter().copied()) && b.intersect(page).is_zero_area() && b.width() < 1e6 {
-                        let d = page.center() - b.center();
-                        a.apply(|e| e.transform_selection(Affine::translate(d), "Import", None));
-                    }
-                    a.dialog = Some(Dialog::Report { title: tr("import-report", "Import report").into_owned(), report: i.report });
-                }
-                Err(e) => a.error(e.to_string()),
-            })
-        });
+                    Err(e) => a.error(e.to_string()),
+                })
+            },
+        );
     }
     // ----- planning
     /// True when the current plan matches document, device and alignment.
     pub fn plan_is_current(&self) -> bool {
-        self.plan.is_some() && self.plan_revision.as_ref().is_some_and(|(r, d)| *r == self.editor.revision() && *d == taglio_device::device_hash(&self.device()))
+        self.plan.is_some()
+            && self
+                .plan_revision
+                .as_ref()
+                .is_some_and(|(r, d)| *r == self.editor.revision() && *d == taglio_device::device_hash(&self.device()))
     }
     pub fn request_plan(&mut self, then: Option<Then>) {
         self.jobs.iter().filter(|j| j.kind == "plan").for_each(Job::cancel);
-        let (p, sel, dev, text, now) = (self.editor.project().clone(), self.editor.selection().clone(), self.device(), self.text.clone(), self.now());
+        let (p, sel, dev, text, now) =
+            (self.editor.project().clone(), self.editor.selection().clone(), self.device(), self.text.clone(), self.now());
         let rev = (self.editor.revision(), taglio_device::device_hash(&dev));
         let origin = self.machine.origin_for(p.job.start);
         self.spawn(&tr("job-plan", "Planning toolpaths"), "plan", move |rep| {
@@ -588,19 +681,37 @@ pub fn new_project(prefs: &Preferences, device: Option<&DeviceProfile>) -> Proje
     p.units = prefs.general.units;
     p.speed_units = prefs.general.speed_units;
     let e = &prefs.editing;
-    p.grid = Grid { spacing: e.grid_spacing, visible: true, snap_grid: e.snap_to_grid, snap_objects: e.snap_to_objects, snap_guides: e.snap_to_guides };
+    p.grid = Grid {
+        spacing: e.grid_spacing,
+        visible: true,
+        snap_grid: e.snap_to_grid,
+        snap_objects: e.snap_to_objects,
+        snap_guides: e.snap_to_guides,
+    };
     p.optimization.curve_tolerance = e.curve_tolerance;
     p
 }
 /// Everything between a document and a plan ready to encode, including print-and-cut and rotary.
-pub fn make_plan(p: &Project, sel: &Selection, dev: &DeviceProfile, text: &TextEngine, now: &str, origin: Option<Point>, progress: &mut dyn FnMut(&str, f64) -> bool) -> Result<ToolpathPlan, String> {
+pub fn make_plan(
+    p: &Project,
+    sel: &Selection,
+    dev: &DeviceProfile,
+    text: &TextEngine,
+    now: &str,
+    origin: Option<Point>,
+    progress: &mut dyn FnMut(&str, f64) -> bool,
+) -> Result<ToolpathPlan, String> {
     let alignment = if p.print_and_cut.enabled {
         taglio_camera::print_and_cut::print_and_cut(&p.print_and_cut, &Default::default()).map_err(|e| e.to_string())?.transform
     } else {
         Affine::IDENTITY
     };
     let r = Resolver::new(text, p, now);
-    let plan = taglio_planner::plan(&taglio_planner::PlanInput { project: p, resolver: &r, device: dev, selection: sel, alignment, origin_position: origin }, progress).map_err(|e| e.to_string())?;
+    let plan = taglio_planner::plan(
+        &taglio_planner::PlanInput { project: p, resolver: &r, device: dev, selection: sel, alignment, origin_position: origin },
+        progress,
+    )
+    .map_err(|e| e.to_string())?;
     if p.rotary.enabled { taglio_production::rotary::apply_to_plan(&plan, &p.rotary).map_err(|e| e.to_string()) } else { Ok(plan) }
 }
 pub fn file_stem(p: Option<&Path>) -> String {

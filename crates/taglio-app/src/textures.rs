@@ -1,8 +1,8 @@
 //! Screen versions of images. They show the processed result, not the source pixels.
 use eframe::egui::{self, TextureHandle, TextureId};
 use std::collections::HashMap;
-use std::sync::mpsc::{Receiver, Sender, channel};
 use std::result::Result;
+use std::sync::mpsc::{Receiver, Sender, channel};
 use taglio_document::*;
 
 type Ready = (ShapeId, String, Result<taglio_raster::Preview, String>);
@@ -37,7 +37,9 @@ impl Textures {
                     self.errors.remove(&id);
                     self.ready.insert(id, (key, Some(t)));
                 }
-                Ok(_) => { self.ready.insert(id, (key, None)); }
+                Ok(_) => {
+                    self.ready.insert(id, (key, None));
+                }
                 Err(e) => {
                     self.errors.insert(id, e);
                     self.ready.insert(id, (key, None));
@@ -45,13 +47,18 @@ impl Textures {
             }
         }
         let (res, key) = match kind {
-            ShapeKind::Bitmap(b) => (b.image, content_hash(&(b.image, &b.settings, b.width, b.height, &p.resources.get(&b.image).map(|r| &r.sha256)))),
+            ShapeKind::Bitmap(b) => {
+                (b.image, content_hash(&(b.image, &b.settings, b.width, b.height, &p.resources.get(&b.image).map(|r| &r.sha256))))
+            }
             ShapeKind::Model(m) => (m.source, content_hash(&(m, &p.resources.get(&m.source).map(|r| &r.sha256)))),
             _ => return None,
         };
         let bytes = p.resources.get(&res).filter(|r| !r.is_missing()).map(|r| r.bytes.clone());
         let current = self.ready.get(&id).is_some_and(|r| r.0 == key);
-        if !current && self.pending.get(&id) != Some(&key) && let Some(bytes) = bytes {
+        if !current
+            && self.pending.get(&id) != Some(&key)
+            && let Some(bytes) = bytes
+        {
             self.pending.insert(id, key.clone());
             let (tx, kind, ctx) = (self.tx.clone(), kind.clone(), ctx.clone());
             std::thread::spawn(move || {

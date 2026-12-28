@@ -12,18 +12,30 @@ macro_rules! unit {
         }
     };
 }
-unit!(/// Length in millimetres.
-    Mm);
-unit!(/// Speed in millimetres per second.
-    MmPerSec);
-unit!(/// Acceleration in millimetres per second squared.
-    MmPerSec2);
-unit!(/// Laser power, 0 to 100 percent.
-    Percent);
-unit!(/// Time in milliseconds.
-    Millis);
-unit!(/// Angle in degrees, counter-clockwise.
-    Degrees);
+unit!(
+    /// Length in millimetres.
+    Mm
+);
+unit!(
+    /// Speed in millimetres per second.
+    MmPerSec
+);
+unit!(
+    /// Acceleration in millimetres per second squared.
+    MmPerSec2
+);
+unit!(
+    /// Laser power, 0 to 100 percent.
+    Percent
+);
+unit!(
+    /// Time in milliseconds.
+    Millis
+);
+unit!(
+    /// Angle in degrees, counter-clockwise.
+    Degrees
+);
 
 impl MmPerSec {
     pub fn per_minute(self) -> f64 {

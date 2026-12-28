@@ -1,6 +1,6 @@
 //! Path clean-up: joining, duplicates, overlaps, simplification and arc recovery.
 use crate::path::arc_params;
-use crate::{Contour, GeometryError, Node, PathData, Point, Result, Segment};
+use crate::{Contour, GeometryError, Node, NodeId, PathData, Point, Result, Segment};
 use std::collections::HashMap;
 
 pub fn remove_zero_length(p: &mut PathData, tol: f64) {
@@ -39,37 +39,56 @@ pub fn close_paths(p: &mut PathData, tol: Option<f64>) -> usize {
 }
 /// Join open contours whose ends touch within `tol`. Returns the number of joins.
 pub fn auto_join(p: &mut PathData, tol: f64) -> usize {
-    let (mut open, mut done): (Vec<Contour>, Vec<Contour>) = p.contours.drain(..).partition(|c| !c.closed && c.nodes.len() > 1);
-    let mut joins = 0;
-    while let Some(mut cur) = open.pop() {
-        loop {
-            let (s, e) = (cur.nodes[0].p, cur.nodes[cur.nodes.len() - 1].p);
-            // Nearest candidate end, deterministic on ties by index.
-            let mut best: Option<(f64, usize, bool, bool)> = None;
-            for (i, o) in open.iter().enumerate() {
-                let (os, oe) = (o.nodes[0].p, o.nodes[o.nodes.len() - 1].p);
-                for (d, at_end, rev) in [(e.distance(os), true, false), (e.distance(oe), true, true), (s.distance(oe), false, false), (s.distance(os), false, true)] {
-                    if d <= tol && best.is_none_or(|b| d < b.0) {
-                        best = Some((d, i, at_end, rev));
-                    }
-                }
-            }
-            let Some((_, i, at_end, rev)) = best else { break };
-            let mut o = open.remove(i);
-            if rev {
-                o.reverse();
-            }
-            let (mut a, b) = if at_end { (cur, o) } else { (o, cur) };
-            if let Some(l) = a.nodes.last_mut() {
-                l.seg = b.nodes[0].seg;
-            }
-            for n in &b.nodes[1..] {
-                let id = a.next_id();
-                a.nodes.push(Node { id, ..*n });
-            }
-            cur = a;
-            joins += 1;
+    let (open, mut done): (Vec<Contour>, Vec<Contour>) = p.contours.drain(..).partition(|c| !c.closed && c.nodes.len() > 1);
+    let cell = tol.max(1e-9);
+    let ends = |c: &Contour| [c.nodes[0].p, c.nodes[c.nodes.len() - 1].p];
+    // Which contours have an end in a cell; the flag tells the last point from the first.
+    let mut grid: HashMap<(i64, i64), Vec<(usize, bool)>> = Default::default();
+    for (i, c) in open.iter().enumerate() {
+        for (q, last) in ends(c).into_iter().zip([false, true]) {
+            grid.entry(key(q, cell)).or_default().push((i, last));
         }
+    }
+    let mut open: Vec<Option<Contour>> = open.into_iter().map(Some).collect();
+    let mut joins = 0;
+    while let Some(slot) = open.pop() {
+        let Some(mut cur) = slot else { continue };
+        let mut id = cur.next_id().0;
+        // Extend the end as far as possible, then turn around once and extend the start.
+        for flipped in [false, true] {
+            if flipped {
+                cur.reverse();
+            }
+            loop {
+                let e = cur.nodes[cur.nodes.len() - 1].p;
+                let (kx, ky) = key(e, cell);
+                let near = (-1..=1).flat_map(|dx| (-1..=1).map(move |dy| (kx + dx, ky + dy))).filter_map(|k| grid.get(&k)).flatten();
+                // The nearest end; on ties the first contour, so that the result is always the same.
+                let best = near
+                    .filter_map(|&(i, last)| {
+                        let d = ends(open.get(i)?.as_ref()?)[usize::from(last)].distance(e);
+                        (d <= tol).then_some((d, i, last))
+                    })
+                    .min_by(|a, b| a.0.total_cmp(&b.0).then((a.1, a.2).cmp(&(b.1, b.2))));
+                let Some(mut o) = best.and_then(|(_, i, last)| open[i].take().map(|o| (o, last))).map(|(mut o, last)| {
+                    if last {
+                        o.reverse();
+                    }
+                    o
+                }) else {
+                    break;
+                };
+                if let Some(l) = cur.nodes.last_mut() {
+                    l.seg = o.nodes[0].seg;
+                }
+                for n in o.nodes.drain(1..) {
+                    cur.nodes.push(Node { id: NodeId(id), ..n });
+                    id += 1;
+                }
+                joins += 1;
+            }
+        }
+        cur.reverse();
         let mut one = PathData { contours: vec![cur] };
         joins += close_paths(&mut one, Some(tol));
         done.append(&mut one.contours);
@@ -98,7 +117,11 @@ pub fn find_duplicates(contours: &[Contour], tol: f64) -> Vec<usize> {
     for (i, c) in contours.iter().enumerate() {
         let Some(b) = c.bounds() else { continue };
         let (kx, ky) = key(b.center(), cell);
-        let hit = (-1..=1).flat_map(|dx| (-1..=1).map(move |dy| (kx + dx, ky + dy))).filter_map(|k| grid.get(&k)).flatten().any(|&j| same_contour(&contours[j], c, tol));
+        let hit = (-1..=1)
+            .flat_map(|dx| (-1..=1).map(move |dy| (kx + dx, ky + dy)))
+            .filter_map(|k| grid.get(&k))
+            .flatten()
+            .any(|&j| same_contour(&contours[j], c, tol));
         if hit {
             dup.push(i);
         } else {
@@ -210,7 +233,8 @@ pub fn simplify(p: &mut PathData, tol: f64) {
         let mut anchors: Vec<usize> = (0..n).filter(|&i| i == 0 || i == n - 1 || !line(i) || !line(i - 1)).collect();
         if c.closed && anchors.len() == 2 {
             // A closed polygon needs a far anchor so that it cannot collapse.
-            let far = (0..n).max_by(|&a, &b| c.nodes[0].p.distance(c.nodes[a].p).total_cmp(&c.nodes[0].p.distance(c.nodes[b].p))).unwrap_or(0);
+            let far =
+                (0..n).max_by(|&a, &b| c.nodes[0].p.distance(c.nodes[a].p).total_cmp(&c.nodes[0].p.distance(c.nodes[b].p))).unwrap_or(0);
             anchors.push(far);
             anchors.sort_unstable();
             anchors.dedup();
@@ -219,7 +243,9 @@ pub fn simplify(p: &mut PathData, tol: f64) {
         let mut stack: Vec<(usize, usize)> = anchors.windows(2).map(|w| (w[0], w[1])).collect();
         while let Some((a, b)) = stack.pop() {
             let l = kurbo::Line::new(c.nodes[a].p, c.nodes[b].p);
-            let far = (a + 1..b).map(|i| (i, kurbo::ParamCurveNearest::nearest(&l, c.nodes[i].p, 1e-9).distance_sq.sqrt())).max_by(|x, y| x.1.total_cmp(&y.1));
+            let far = (a + 1..b)
+                .map(|i| (i, kurbo::ParamCurveNearest::nearest(&l, c.nodes[i].p, 1e-9).distance_sq.sqrt()))
+                .max_by(|x, y| x.1.total_cmp(&y.1));
             if let Some((i, d)) = far.filter(|f| f.1 > tol) {
                 let _ = d;
                 keep[i] = true;
@@ -267,7 +293,8 @@ pub fn recover_arcs(p: &mut PathData, tol: f64) -> usize {
         while i < last {
             let at = |k: usize| c.nodes[k % n].p;
             let mut end = i;
-            if i + 4 <= last && (i..i + 4).all(|k| matches!(c.nodes[k].seg, Segment::Line))
+            if i + 4 <= last
+                && (i..i + 4).all(|k| matches!(c.nodes[k].seg, Segment::Line))
                 && let Some((o, r)) = circle(at(i), at(i + 2), at(i + 4)).filter(|x| x.1 < 1e4)
             {
                 let dir = (at(i + 1) - at(i)).cross(at(i + 2) - at(i + 1)).signum();
@@ -277,7 +304,8 @@ pub fn recover_arcs(p: &mut PathData, tol: f64) -> usize {
                     let (a, b) = (at(k), at(k + 1));
                     let step = (a - o).cross(b - o).atan2((a - o).dot(b - o)) * dir;
                     let sag = r - a.midpoint(b).distance(o);
-                    if (b.distance(o) - r).abs() > tol * 0.5 || sag.abs() > tol * 2.0 || !(1e-6..0.8).contains(&step) || sweep + step > 5.8 {
+                    if (b.distance(o) - r).abs() > tol * 0.5 || sag.abs() > tol * 2.0 || !(1e-6..0.8).contains(&step) || sweep + step > 5.8
+                    {
                         break;
                     }
                     sweep += step;
@@ -326,7 +354,14 @@ mod tests {
     }
     #[test]
     fn joins_square_from_loose_lines() {
-        let mut p = PathData { contours: vec![open(&[(0., 0.), (1., 0.)]), open(&[(1., 1.), (1., 0.001)]), open(&[(0., 1.), (1., 1.)]), open(&[(0., 1.), (0., 0.)])] };
+        let mut p = PathData {
+            contours: vec![
+                open(&[(0., 0.), (1., 0.)]),
+                open(&[(1., 1.), (1., 0.001)]),
+                open(&[(0., 1.), (1., 1.)]),
+                open(&[(0., 1.), (0., 0.)]),
+            ],
+        };
         assert_eq!(auto_join(&mut p, 0.01), 4);
         assert_eq!(p.contours.len(), 1);
         assert!(p.contours[0].closed);

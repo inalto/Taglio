@@ -58,9 +58,13 @@ impl<'a> Resolver<'a> {
         let frame = |w: f64, h: f64| PathData::rect(Rect::new(-w / 2., -h / 2., w / 2., h / 2.), 0.0);
         Ok(Arc::new(match &s.kind {
             ShapeKind::Path { path } => return Ok(path.clone()),
-            ShapeKind::Rect { width, height, radius } => PathData::rect(Rect::new(-width / 2., -height / 2., width / 2., height / 2.), *radius),
+            ShapeKind::Rect { width, height, radius } => {
+                PathData::rect(Rect::new(-width / 2., -height / 2., width / 2., height / 2.), *radius)
+            }
             ShapeKind::Ellipse { rx, ry } => PathData::ellipse(taglio_geometry::Point::ZERO, *rx, *ry),
-            ShapeKind::Polygon { radius, sides } => PathData::polygon(taglio_geometry::Point::ZERO, *radius, *sides).map_err(|e| e.to_string())?,
+            ShapeKind::Polygon { radius, sides } => {
+                PathData::polygon(taglio_geometry::Point::ZERO, *radius, *sides).map_err(|e| e.to_string())?
+            }
             ShapeKind::Text(t) => self.provider.text(t, vars)?,
             ShapeKind::Barcode(b) => self.provider.barcode(b, vars)?,
             ShapeKind::Bitmap(b) => match b.crop {
@@ -89,12 +93,28 @@ impl<'a> Resolver<'a> {
     }
     /// Visit every leaf of a shape tree, expanding arrays.
     pub fn visit<'s>(&self, s: &'s Shape, m: Affine, vars: &VariableContext, f: &mut dyn FnMut(Leaf<'s>)) {
-        let l = Leaf { shape: s, transform: m, vars: vars.clone(), root: s.id, group: None, instance: 0, priority: 0, cut_last: false, locked: false };
+        let l = Leaf {
+            shape: s,
+            transform: m,
+            vars: vars.clone(),
+            root: s.id,
+            group: None,
+            instance: 0,
+            priority: 0,
+            cut_last: false,
+            locked: false,
+        };
         self.visit_in(l, f);
     }
     fn visit_in<'s>(&self, l: Leaf<'s>, f: &mut dyn FnMut(Leaf<'s>)) {
         let s = l.shape;
-        let mut l = Leaf { transform: l.transform * s.transform, priority: l.priority + s.priority, cut_last: l.cut_last || s.cut_last, locked: l.locked || s.locked, ..l };
+        let mut l = Leaf {
+            transform: l.transform * s.transform,
+            priority: l.priority + s.priority,
+            cut_last: l.cut_last || s.cut_last,
+            locked: l.locked || s.locked,
+            ..l
+        };
         match &s.kind {
             ShapeKind::Group { children } => {
                 l.group = Some(s.id);
@@ -108,7 +128,17 @@ impl<'a> Resolver<'a> {
                     let mut v = l.vars.clone();
                     v.offset += i as i64 * a.variable_step;
                     for c in a.source.iter().filter(|c| c.visible) {
-                        self.visit_in(Leaf { shape: c, transform: l.transform * t, vars: v.clone(), group: Some(s.id), instance: l.instance * 100_000 + i as u64, ..l.clone() }, f);
+                        self.visit_in(
+                            Leaf {
+                                shape: c,
+                                transform: l.transform * t,
+                                vars: v.clone(),
+                                group: Some(s.id),
+                                instance: l.instance * 100_000 + i as u64,
+                                ..l.clone()
+                            },
+                            f,
+                        );
                     }
                 }
             }
@@ -123,7 +153,8 @@ impl<'a> Resolver<'a> {
         let mut out = vec![];
         match &a.layout {
             ArrayLayout::Grid(g) => {
-                let (dx, dy) = if g.center_spacing { (g.spacing_x, g.spacing_y) } else { (b.width() + g.spacing_x, b.height() + g.spacing_y) };
+                let (dx, dy) =
+                    if g.center_spacing { (g.spacing_x, g.spacing_y) } else { (b.width() + g.spacing_x, b.height() + g.spacing_y) };
                 let mut rng = Rng(g.seed);
                 for r in 0..g.rows {
                     for k in 0..g.columns {
@@ -136,7 +167,10 @@ impl<'a> Resolver<'a> {
                         let y = r as f64 * dy * sy + if k % 2 == 1 { g.shift_y } else { 0.0 };
                         let fx = if g.mirror_x && k % 2 == 1 { -1.0 } else { 1.0 };
                         let fy = if g.mirror_y && r % 2 == 1 { -1.0 } else { 1.0 };
-                        out.push((i, Affine::translate((x, y)) * about(Affine::rotate(rot.to_radians()) * Affine::scale_non_uniform(fx, fy))));
+                        out.push((
+                            i,
+                            Affine::translate((x, y)) * about(Affine::rotate(rot.to_radians()) * Affine::scale_non_uniform(fx, fy)),
+                        ));
                     }
                 }
             }

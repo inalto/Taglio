@@ -1,5 +1,5 @@
-use std::result::Result;
 use crate::{Builder, PlanError, PlanInput};
+use std::result::Result;
 use std::sync::Arc;
 use taglio_document::geometry::{Affine, PathData, Rect, union_bounds};
 use taglio_document::plan::Severity;
@@ -26,7 +26,14 @@ pub fn collect(input: &PlanInput, b: &mut Builder) -> Result<Collected, PlanErro
     let mut items = vec![];
     let mut whole = None;
     if p.job.selection_only && input.selection.is_empty() {
-        b.diag(Severity::Error, "empty_selection", "Only the selection is to be output, but nothing is selected".into(), "Select artwork or turn off \"selected only\"", None, None);
+        b.diag(
+            Severity::Error,
+            "empty_selection",
+            "Only the selection is to be output, but nothing is selected".into(),
+            "Select artwork or turn off \"selected only\"",
+            None,
+            None,
+        );
     }
     let n = p.shapes.len().max(1) as f64;
     for (i, s) in p.shapes.iter().filter(|s| s.visible).enumerate() {
@@ -38,7 +45,14 @@ pub fn collect(input: &PlanInput, b: &mut Builder) -> Result<Collected, PlanErro
             let sh = l.shape;
             let Some(op) = sh.operation.and_then(|o| p.operations.iter().position(|x| x.id == o)) else {
                 if wanted {
-                    b.diag(Severity::Warning, "unassigned", format!("'{}' has no operation and will not be output", sh.label()), "Assign it to an operation", Some(sh.id), None);
+                    b.diag(
+                        Severity::Warning,
+                        "unassigned",
+                        format!("'{}' has no operation and will not be output", sh.label()),
+                        "Assign it to an operation",
+                        Some(sh.id),
+                        None,
+                    );
                 }
                 continue;
             };
@@ -50,7 +64,14 @@ pub fn collect(input: &PlanInput, b: &mut Builder) -> Result<Collected, PlanErro
                 Ok(q) => q.transformed(l.transform),
                 Err(e) => {
                     if wanted {
-                        b.diag(Severity::Error, "unresolved", format!("'{}': {e}", sh.label()), "Correct the shape's properties", Some(sh.id), Some(o.id));
+                        b.diag(
+                            Severity::Error,
+                            "unresolved",
+                            format!("'{}': {e}", sh.label()),
+                            "Correct the shape's properties",
+                            Some(sh.id),
+                            Some(o.id),
+                        );
                     }
                     continue;
                 }
@@ -62,18 +83,48 @@ pub fn collect(input: &PlanInput, b: &mut Builder) -> Result<Collected, PlanErro
             }
             let raster_mode = o.layers.iter().any(|l| l.enabled && l.mode == ProcessMode::Image);
             if sh.is_raster() && !raster_mode {
-                b.diag(Severity::Warning, "image_in_vector_operation", format!("Image '{}' is in '{}', which has no image layer; it will not be output", sh.label(), o.name), "Set the operation to Image", Some(sh.id), Some(o.id));
+                b.diag(
+                    Severity::Warning,
+                    "image_in_vector_operation",
+                    format!("Image '{}' is in '{}', which has no image layer; it will not be output", sh.label(), o.name),
+                    "Set the operation to Image",
+                    Some(sh.id),
+                    Some(o.id),
+                );
                 continue;
             }
             if !sh.is_raster() && o.layers.iter().all(|l| !l.enabled || l.mode == ProcessMode::Image) {
-                b.diag(Severity::Warning, "vector_in_image_operation", format!("'{}' is in '{}', which only outputs images", sh.label(), o.name), "Convert it to an image or change the operation", Some(sh.id), Some(o.id));
+                b.diag(
+                    Severity::Warning,
+                    "vector_in_image_operation",
+                    format!("'{}' is in '{}', which only outputs images", sh.label(), o.name),
+                    "Convert it to an image or change the operation",
+                    Some(sh.id),
+                    Some(o.id),
+                );
                 continue;
             }
             if o.fills() && path.open_count() > 0 && !sh.is_raster() {
-                b.diag(Severity::Warning, "open_fill", format!("'{}' has {} open path(s), which cannot be filled", sh.label(), path.open_count()), "Close or join the paths", Some(sh.id), Some(o.id));
+                b.diag(
+                    Severity::Warning,
+                    "open_fill",
+                    format!("'{}' has {} open path(s), which cannot be filled", sh.label(), path.open_count()),
+                    "Close or join the paths",
+                    Some(sh.id),
+                    Some(o.id),
+                );
             }
             // Instances share the shape, so identical arrays stay cheap.
-            items.push(Item { op, shape: Arc::new(sh.clone()), root: l.root, priority: l.priority, cut_last: l.cut_last, transform: l.transform, path, bounds });
+            items.push(Item {
+                op,
+                shape: Arc::new(sh.clone()),
+                root: l.root,
+                priority: l.priority,
+                cut_last: l.cut_last,
+                transform: l.transform,
+                path,
+                bounds,
+            });
         }
     }
     Ok(Collected { items, whole_bounds: whole })

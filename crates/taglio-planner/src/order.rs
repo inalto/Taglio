@@ -23,14 +23,23 @@ pub fn containment(c: &[Candidate]) -> Vec<(u32, Option<usize>)> {
         for &j in &active {
             for (inner, outer) in [(i, j), (j, i)] {
                 let (a, o) = (c[inner].bounds, c[outer].bounds);
-                if c[outer].closed && a.x0 >= o.x0 && a.x1 <= o.x1 && a.y0 >= o.y0 && a.y1 <= o.y1 && (a.area() < o.area() || !c[inner].closed) {
+                if c[outer].closed
+                    && a.x0 >= o.x0
+                    && a.x1 <= o.x1
+                    && a.y0 >= o.y0
+                    && a.y1 <= o.y1
+                    && (a.area() < o.area() || !c[inner].closed)
+                {
                     // Majority vote over three points: shared or touching boundaries stay stable.
                     let pts = &c[inner].outline.pts;
                     let n = pts.len();
-                    let votes = [0, n / 3, 2 * n / 3].iter().filter(|&&k| {
-                        let q = pts[k].midpoint(pts[(k + 1) % n]);
-                        c[outer].outline.contains(q)
-                    }).count();
+                    let votes = [0, n / 3, 2 * n / 3]
+                        .iter()
+                        .filter(|&&k| {
+                            let q = pts[k].midpoint(pts[(k + 1) % n]);
+                            c[outer].outline.contains(q)
+                        })
+                        .count();
                     if votes >= 2 {
                         parents[inner].push(outer);
                     }
@@ -39,10 +48,12 @@ pub fn containment(c: &[Candidate]) -> Vec<(u32, Option<usize>)> {
         }
         active.push(i);
     }
-    (0..c.len()).map(|i| {
-        let p = parents[i].iter().copied().min_by(|&a, &b| c[a].bounds.area().total_cmp(&c[b].bounds.area()).then(a.cmp(&b)));
-        (parents[i].len() as u32, p)
-    }).collect()
+    (0..c.len())
+        .map(|i| {
+            let p = parents[i].iter().copied().min_by(|&a, &b| c[a].bounds.area().total_cmp(&c[b].bounds.area()).then(a.cmp(&b)));
+            (parents[i].len() as u32, p)
+        })
+        .collect()
 }
 #[derive(Debug, Clone, Copy, PartialEq)]
 pub struct Step {
@@ -78,7 +89,10 @@ impl Grid {
     }
     fn best(&self, from: Point, cost: impl Fn(usize, Point) -> f64) -> Option<(f64, usize, Point, bool)> {
         let k = self.key(from);
-        let far = [(k.0 - self.lo.0).abs(), (k.0 - self.hi.0).abs(), (k.1 - self.lo.1).abs(), (k.1 - self.hi.1).abs()].into_iter().max().unwrap_or(0);
+        let far = [(k.0 - self.lo.0).abs(), (k.0 - self.hi.0).abs(), (k.1 - self.lo.1).abs(), (k.1 - self.hi.1).abs()]
+            .into_iter()
+            .max()
+            .unwrap_or(0);
         let mut best: Option<(f64, usize, Point, bool)> = None;
         for r in 0..=far {
             // Cost is never below the distance, so later rings cannot win any more.
@@ -116,7 +130,8 @@ pub fn order(c: &[Candidate], tree: &[(u32, Option<usize>)], rules: &Rules, mut 
         tree.iter().filter_map(|t| t.1).for_each(|p| pending[p] += 1);
     }
     let area = c.iter().map(|x| x.bounds).reduce(|a, b| a.union(b)).unwrap_or(Rect::ZERO);
-    let cell = ((area.width() * area.height()).max(1.0) / n.max(1) as f64).sqrt().max(area.width().max(area.height()) / 2000.0).max(0.01) * 1.5;
+    let cell =
+        ((area.width() * area.height()).max(1.0) / n.max(1) as f64).sqrt().max(area.width().max(area.height()) / 2000.0).max(0.01) * 1.5;
     let mut grid = Grid { cell, map: BTreeMap::new(), lo: (i64::MAX, i64::MAX), hi: (i64::MIN, i64::MIN) };
     let add = |g: &mut Grid, i: usize| {
         let k = &c[i];
@@ -147,7 +162,13 @@ pub fn order(c: &[Candidate], tree: &[(u32, Option<usize>)], rules: &Rules, mut 
             }
         }
         out.push(Step { index: i, reverse: rev, start: (c[i].closed && rules.choose_start && c[i].free_start).then_some(p) });
-        pos = if c[i].closed { p } else if rev { c[i].start } else { c[i].end };
+        pos = if c[i].closed {
+            p
+        } else if rev {
+            c[i].start
+        } else {
+            c[i].end
+        };
         recent.push(c[i].bounds.center());
         if recent.len() > 3 {
             recent.remove(0);

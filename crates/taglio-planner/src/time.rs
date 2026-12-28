@@ -24,7 +24,11 @@ pub fn estimate(start: Point, moves: &[Move], blocks: &[Block], lim: &MotionLimi
         let d = (m.to - from).normalize();
         let d = if d.x.is_finite() { d } else { Vec2::ZERO };
         dirs[i] = if seg == Segment::Line { (d, d) } else { (seg.tangent(from, m.to, 0.0), seg.tangent(from, m.to, 1.0)) };
-        let want = if matches!(m.kind, MoveKind::Rapid) { lim.rapid_speed } else { blocks.get(m.block as usize).map_or(lim.rapid_speed, |b| b.speed) };
+        let want = if matches!(m.kind, MoveKind::Rapid) {
+            lim.rapid_speed
+        } else {
+            blocks.get(m.block as usize).map_or(lim.rapid_speed, |b| b.speed)
+        };
         // Per-axis limits along the direction of travel.
         let ax = if d.x.abs() > 1e-9 { lim.max_speed_x / d.x.abs() } else { f64::MAX };
         let ay = if d.y.abs() > 1e-9 { lim.max_speed_y / d.y.abs() } else { f64::MAX };
@@ -39,7 +43,9 @@ pub fn estimate(start: Point, moves: &[Move], blocks: &[Block], lim: &MotionLimi
         }
         let cos = dirs[i - 1].1.dot(dirs[i].0).clamp(-1.0, 1.0);
         let limit = vmax[i].min(vmax[i - 1]);
-        entry[i] = if cos > 0.999_999 { limit } else {
+        entry[i] = if cos > 0.999_999 {
+            limit
+        } else {
             // Speed on an arc that cuts the corner by the allowed deviation.
             let s = ((1.0 + cos) / 2.0).sqrt();
             if s >= 1.0 { limit } else { (acc * JUNCTION_DEVIATION * s / (1.0 - s)).sqrt().min(limit) }
@@ -53,25 +59,36 @@ pub fn estimate(start: Point, moves: &[Move], blocks: &[Block], lim: &MotionLimi
     }
     let mut st = PlanStats::default();
     let mut t = 0.0;
-    let times = (0..n).map(|i| {
-        let (v0, v1, v, l) = (entry[i], entry[i + 1], vmax[i], len[i]);
-        let dt = match moves[i].kind {
-            MoveKind::Dwell { millis, .. } => millis / 1000.0,
-            _ if l < 1e-12 => 0.0,
-            _ => {
-                let peak = ((2.0 * acc * l + v0 * v0 + v1 * v1) / 2.0).sqrt().min(v);
-                let ramp = ((peak * peak - v0 * v0) + (peak * peak - v1 * v1)) / (2.0 * acc);
-                (2.0 * peak - v0 - v1).max(0.0) / acc + (l - ramp).max(0.0) / peak
+    let times = (0..n)
+        .map(|i| {
+            let (v0, v1, v, l) = (entry[i], entry[i + 1], vmax[i], len[i]);
+            let dt = match moves[i].kind {
+                MoveKind::Dwell { millis, .. } => millis / 1000.0,
+                _ if l < 1e-12 => 0.0,
+                _ => {
+                    let peak = ((2.0 * acc * l + v0 * v0 + v1 * v1) / 2.0).sqrt().min(v);
+                    let ramp = ((peak * peak - v0 * v0) + (peak * peak - v1 * v1)) / (2.0 * acc);
+                    (2.0 * peak - v0 - v1).max(0.0) / acc + (l - ramp).max(0.0) / peak
+                }
+            };
+            match moves[i].kind {
+                MoveKind::Rapid | MoveKind::Coast => {
+                    st.rapid_mm += l;
+                    st.rapid_s += dt
+                }
+                MoveKind::Cut { .. } => {
+                    st.cut_mm += l;
+                    st.cut_s += dt
+                }
+                MoveKind::Raster { .. } => {
+                    st.engrave_mm += l;
+                    st.engrave_s += dt
+                }
+                MoveKind::Dwell { .. } => st.dwell_s += dt,
             }
-        };
-        match moves[i].kind {
-            MoveKind::Rapid | MoveKind::Coast => { st.rapid_mm += l; st.rapid_s += dt }
-            MoveKind::Cut { .. } => { st.cut_mm += l; st.cut_s += dt }
-            MoveKind::Raster { .. } => { st.engrave_mm += l; st.engrave_s += dt }
-            MoveKind::Dwell { .. } => st.dwell_s += dt,
-        }
-        t += dt;
-        t
-    }).collect();
+            t += dt;
+            t
+        })
+        .collect();
     (times, st)
 }

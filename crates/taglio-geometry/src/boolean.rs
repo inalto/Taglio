@@ -148,7 +148,12 @@ pub fn resize_slots(p: &PathData, from: f64, to: f64, tol: f64) -> Result<(PathD
             let (prev, next) = (src[(i + n - 1) % n], src[(i + 2) % n]);
             let e = (b - a).normalize();
             let (u, v) = (a - prev, next - b);
-            if u.hypot() < 1e-9 || v.hypot() < 1e-9 || u.normalize().dot(e).abs() > 1e-3 || v.normalize().dot(e).abs() > 1e-3 || u.dot(v) > 0.0 {
+            if u.hypot() < 1e-9
+                || v.hypot() < 1e-9
+                || u.normalize().dot(e).abs() > 1e-3
+                || v.normalize().dot(e).abs() > 1e-3
+                || u.dot(v) > 0.0
+            {
                 continue;
             }
             let half = e * ((to - from) / 2.0);

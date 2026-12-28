@@ -42,13 +42,27 @@ pub struct TabPosition {
 #[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
 #[serde(tag = "type", rename_all = "snake_case")]
 pub enum ShapeKind {
-    Group { children: Vec<Arc<Shape>> },
+    Group {
+        children: Vec<Arc<Shape>>,
+    },
     Array(ArrayShape),
-    Path { path: Arc<PathData> },
+    Path {
+        path: Arc<PathData>,
+    },
     /// Centred on the local origin.
-    Rect { width: f64, height: f64, radius: f64 },
-    Ellipse { rx: f64, ry: f64 },
-    Polygon { radius: f64, sides: u32 },
+    Rect {
+        width: f64,
+        height: f64,
+        radius: f64,
+    },
+    Ellipse {
+        rx: f64,
+        ry: f64,
+    },
+    Polygon {
+        radius: f64,
+        sides: u32,
+    },
     Text(TextShape),
     Barcode(BarcodeShape),
     Bitmap(BitmapShape),
@@ -77,7 +91,11 @@ pub enum ArrayLayout {
         sweep_deg: f64,
         rotate: bool,
     },
-    AlongPath { path: PathData, count: u32, rotate: bool },
+    AlongPath {
+        path: PathData,
+        count: u32,
+        rotate: bool,
+    },
 }
 #[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
 #[serde(default)]
@@ -102,7 +120,21 @@ pub struct GridLayout {
 }
 impl Default for GridLayout {
     fn default() -> Self {
-        Self { columns: 2, rows: 2, spacing_x: 5.0, spacing_y: 5.0, center_spacing: false, shift_x: 0.0, shift_y: 0.0, reverse_x: false, reverse_y: false, mirror_x: false, mirror_y: false, random_rotation: 0.0, seed: 1 }
+        Self {
+            columns: 2,
+            rows: 2,
+            spacing_x: 5.0,
+            spacing_y: 5.0,
+            center_spacing: false,
+            shift_x: 0.0,
+            shift_y: 0.0,
+            reverse_x: false,
+            reverse_y: false,
+            mirror_x: false,
+            mirror_y: false,
+            random_rotation: 0.0,
+            seed: 1,
+        }
     }
 }
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Default, Serialize, Deserialize)]
@@ -149,7 +181,23 @@ pub struct TextShape {
 }
 impl Default for TextShape {
     fn default() -> Self {
-        Self { text: "Text".into(), font: String::new(), bold: false, italic: false, height: 10.0, letter_spacing: 0.0, line_spacing: 0.0, h_align: HAlign::Left, v_align: VAlign::Baseline, bend_radius: 0.0, on_path: None, fit_width: None, weld: false, upper_case: false, variable_offset: 0 }
+        Self {
+            text: "Text".into(),
+            font: String::new(),
+            bold: false,
+            italic: false,
+            height: 10.0,
+            letter_spacing: 0.0,
+            line_spacing: 0.0,
+            h_align: HAlign::Left,
+            v_align: VAlign::Baseline,
+            bend_radius: 0.0,
+            on_path: None,
+            fit_width: None,
+            weld: false,
+            upper_case: false,
+            variable_offset: 0,
+        }
     }
 }
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Hash, Serialize, Deserialize)]
@@ -185,7 +233,16 @@ pub struct BarcodeShape {
 }
 impl Default for BarcodeShape {
     fn default() -> Self {
-        Self { symbology: Symbology::Qr, content: "TAGLIO".into(), width: 20.0, height: 20.0, quiet_zone: 4, human_readable: false, inverted: false, variable_offset: 0 }
+        Self {
+            symbology: Symbology::Qr,
+            content: "TAGLIO".into(),
+            width: 20.0,
+            height: 20.0,
+            quiet_zone: 4,
+            human_readable: false,
+            inverted: false,
+            variable_offset: 0,
+        }
     }
 }
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Hash, Default, Serialize, Deserialize)]
@@ -227,7 +284,20 @@ pub struct ImageSettings {
 }
 impl Default for ImageSettings {
     fn default() -> Self {
-        Self { brightness: 0.0, contrast: 0.0, gamma: 1.0, invert: false, sharpen: 0.0, sharpen_radius: 1.0, sharpen_threshold: 0.0, dither: Dither::FloydSteinberg, threshold: 128, halftone_lpi: 45.0, halftone_angle: 45.0, pass_through: false }
+        Self {
+            brightness: 0.0,
+            contrast: 0.0,
+            gamma: 1.0,
+            invert: false,
+            sharpen: 0.0,
+            sharpen_radius: 1.0,
+            sharpen_threshold: 0.0,
+            dither: Dither::FloydSteinberg,
+            threshold: 128,
+            halftone_lpi: 45.0,
+            halftone_angle: 45.0,
+            pass_through: false,
+        }
     }
 }
 #[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
@@ -261,7 +331,19 @@ pub struct ModelShape {
 
 impl Shape {
     pub fn new(kind: ShapeKind, operation: Option<OperationId>) -> Self {
-        Self { id: ShapeId::new(), name: String::new(), operation, visible: true, locked: false, priority: 0, cut_last: false, transform: Affine::IDENTITY, tabs: vec![], backup: None, kind }
+        Self {
+            id: ShapeId::new(),
+            name: String::new(),
+            operation,
+            visible: true,
+            locked: false,
+            priority: 0,
+            cut_last: false,
+            transform: Affine::IDENTITY,
+            tabs: vec![],
+            backup: None,
+            kind,
+        }
     }
     pub fn path(p: PathData, operation: Option<OperationId>) -> Self {
         Self::new(ShapeKind::Path { path: Arc::new(p) }, operation)

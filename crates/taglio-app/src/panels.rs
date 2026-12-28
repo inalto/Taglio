@@ -9,9 +9,9 @@ use egui_dock::{DockArea, DockState, NodeIndex, TabViewer};
 use serde::{Deserialize, Serialize};
 use std::borrow::Cow;
 use std::collections::BTreeSet;
-use taglio_document::geometry::{Affine, Point};
 use taglio_document::editor::OrphanPolicy;
 use taglio_document::geometry::units;
+use taglio_document::geometry::{Affine, Point};
 use taglio_document::*;
 use taglio_library::materials::{LinkState, MaterialInfo};
 
@@ -37,7 +37,25 @@ pub enum Tab {
     Repeat,
 }
 impl Tab {
-    pub const ALL: [Tab; 17] = [Tab::Canvas, Tab::Preview, Tab::Operations, Tab::Properties, Tab::Materials, Tab::Art, Tab::Laser, Tab::Jog, Tab::Console, Tab::Files, Tab::MachineSettings, Tab::Variables, Tab::Camera, Tab::Optimization, Tab::Rotary, Tab::PrintCut, Tab::Repeat];
+    pub const ALL: [Tab; 17] = [
+        Tab::Canvas,
+        Tab::Preview,
+        Tab::Operations,
+        Tab::Properties,
+        Tab::Materials,
+        Tab::Art,
+        Tab::Laser,
+        Tab::Jog,
+        Tab::Console,
+        Tab::Files,
+        Tab::MachineSettings,
+        Tab::Variables,
+        Tab::Camera,
+        Tab::Optimization,
+        Tab::Rotary,
+        Tab::PrintCut,
+        Tab::Repeat,
+    ];
     pub fn title(self) -> Text {
         match self {
             Tab::Canvas => tr("tab-canvas", "Design"),
@@ -91,7 +109,9 @@ pub fn stored_layout(mut v: serde_json::Value) -> Option<DockState<Tab>> {
     fn mend(v: &mut serde_json::Value) {
         match v {
             serde_json::Value::Array(a) => a.iter_mut().for_each(mend),
-            serde_json::Value::Object(o) => o.iter_mut().for_each(|(k, v)| if v.is_null() && matches!(k.as_str(), "x" | "y") { *v = 0.0.into() } else { mend(v) }),
+            serde_json::Value::Object(o) => {
+                o.iter_mut().for_each(|(k, v)| if v.is_null() && matches!(k.as_str(), "x" | "y") { *v = 0.0.into() } else { mend(v) })
+            }
             _ => {}
         }
     }
@@ -101,7 +121,11 @@ pub fn stored_layout(mut v: serde_json::Value) -> Option<DockState<Tab>> {
 pub fn default_layout(beginner: bool) -> DockState<Tab> {
     let mut d = DockState::new(vec![Tab::Canvas, Tab::Preview]);
     let s = d.main_surface_mut();
-    let right = if beginner { vec![Tab::Operations, Tab::Properties] } else { vec![Tab::Operations, Tab::Properties, Tab::Materials, Tab::Art, Tab::Optimization] };
+    let right = if beginner {
+        vec![Tab::Operations, Tab::Properties]
+    } else {
+        vec![Tab::Operations, Tab::Properties, Tab::Materials, Tab::Art, Tab::Optimization]
+    };
     let [_, r] = s.split_right(NodeIndex::root(), 0.74, right);
     let low = if beginner { vec![Tab::Laser, Tab::Jog] } else { vec![Tab::Laser, Tab::Jog, Tab::Console, Tab::Camera] };
     s.split_below(r, 0.52, low);
@@ -112,7 +136,11 @@ fn is_open(a: &App, t: Tab) -> bool {
 }
 pub fn focus(a: &mut App, t: Tab) {
     if !is_open(a, t) {
-        if t == Tab::Preview || t == Tab::Canvas { a.dock.main_surface_mut().push_to_first_leaf(t); } else { a.dock.push_to_focused_leaf(t); }
+        if t == Tab::Preview || t == Tab::Canvas {
+            a.dock.main_surface_mut().push_to_first_leaf(t);
+        } else {
+            a.dock.push_to_focused_leaf(t);
+        }
     }
     if let Some(at) = a.dock.find_tab(&t) {
         let _ = a.dock.set_active_tab(at);
@@ -136,14 +164,22 @@ pub fn window_menu(a: &mut App, ui: &mut Ui) {
     for t in Tab::ALL {
         let mut on = is_open(a, t);
         if ui.checkbox(&mut on, t.title()).clicked() {
-            if on { focus(a, t); } else if t != Tab::Canvas && let Some(at) = a.dock.find_tab(&t) { a.dock.remove_tab(at); }
+            if on {
+                focus(a, t);
+            } else if t != Tab::Canvas
+                && let Some(at) = a.dock.find_tab(&t)
+            {
+                a.dock.remove_tab(at);
+            }
         }
     }
     ui.separator();
     let names: Vec<String> = a.prefs.layouts.keys().filter(|k| *k != "last").cloned().collect();
     for n in names {
         ui.horizontal(|ui| {
-            if ui.button(&n).clicked() && let Some(d) = a.prefs.layouts.get(&n).and_then(|v| stored_layout(v.clone())) {
+            if ui.button(&n).clicked()
+                && let Some(d) = a.prefs.layouts.get(&n).and_then(|v| stored_layout(v.clone()))
+            {
                 a.dock = d;
                 ui.close();
             }
@@ -152,7 +188,9 @@ pub fn window_menu(a: &mut App, ui: &mut Ui) {
             }
         });
     }
-    if ui.button(tr("layout-save", "Store this layout")).clicked() && let Ok(v) = serde_json::to_value(&a.dock) {
+    if ui.button(tr("layout-save", "Store this layout")).clicked()
+        && let Ok(v) = serde_json::to_value(&a.dock)
+    {
         let n = (1..).map(|i| format!("{} {i}", tr("layout", "Layout"))).find(|n| !a.prefs.layouts.contains_key(n)).unwrap_or_default();
         a.prefs.layouts.insert(n, v);
     }
@@ -229,7 +267,12 @@ fn tools(a: &mut App, ui: &mut Ui) {
 }
 fn toolbar(a: &mut App, ui: &mut Ui) {
     ui.horizontal_wrapped(|ui| {
-        for g in [&["new", "open", "save", "import"][..], &["undo", "redo"], &["zoom-page", "zoom-selection", "filled"], &["preview", "frame", "job-start", "job-stop"]] {
+        for g in [
+            &["new", "open", "save", "import"][..],
+            &["undo", "redo"],
+            &["zoom-page", "zoom-selection", "filled"],
+            &["preview", "frame", "job-start", "job-stop"],
+        ] {
             for id in g {
                 commands::tool_button(a, ui, id);
             }
@@ -257,7 +300,14 @@ fn transform(a: &mut App, ui: &mut Ui) {
     let high = f(ui, "H", &mut h, 0.001);
     ui.toggle_value(&mut a.keep_aspect, "🔒").on_hover_text(tr("keep-aspect", "Keep proportions"));
     ui.label("∠");
-    let turned = Num::new(&mut turn).range(-360.0, 360.0).suffix("°").width(60.0).named("rotation").show(ui).on_hover_text(tr("rotate-by", "Rotate by this angle")).changed();
+    let turned = Num::new(&mut turn)
+        .range(-360.0, 360.0)
+        .suffix("°")
+        .width(60.0)
+        .named("rotation")
+        .show(ui)
+        .on_hover_text(tr("rotate-by", "Rotate by this angle"))
+        .changed();
     let mut m = None;
     if moved {
         m = Some(Affine::translate((x - c.x, y - c.y)));
@@ -280,7 +330,7 @@ fn palette(a: &mut App, ui: &mut Ui) {
         for o in a.editor.project().operations.clone() {
             let (r, resp) = ui.allocate_exact_size(vec2(26.0, 18.0), egui::Sense::click());
             resp.widget_info(|| egui::WidgetInfo::labeled(egui::accesskit::Role::Button, true, &o.name));
-            ui.painter().rect_filled(r, 3.0, theme::rgb(o.color));
+            ui.painter().rect(r, 3.0, theme::rgb(o.color), ui.visuals().widgets.noninteractive.fg_stroke, egui::StrokeKind::Inside);
             if a.current_op == Some(o.id) {
                 ui.painter().rect_stroke(r, 3.0, egui::Stroke::new(2.0, ui.visuals().strong_text_color()), egui::StrokeKind::Outside);
             }
@@ -312,7 +362,13 @@ fn status(a: &mut App, ui: &mut Ui) {
                     j.cancel();
                 }
                 ui.add(egui::ProgressBar::new(f as f32).desired_width(110.0).animate(true));
-                ui.label(if j.cancelling() { tr("cancelling", "Cancelling…").into_owned() } else if stage.is_empty() { j.title.clone() } else { format!("{} · {stage}", j.title) });
+                ui.label(if j.cancelling() {
+                    tr("cancelling", "Cancelling…").into_owned()
+                } else if stage.is_empty() {
+                    j.title.clone()
+                } else {
+                    format!("{} · {stage}", j.title)
+                });
             }
             let n = a.editor.selection().len();
             if n > 0 {
@@ -324,24 +380,35 @@ fn status(a: &mut App, ui: &mut Ui) {
 }
 fn toasts(a: &mut App) {
     let mut gone = None;
-    egui::Area::new(egui::Id::unique("toasts")).anchor(egui::Align2::RIGHT_BOTTOM, vec2(-14.0, -64.0)).order(egui::Order::Foreground).show(&a.ctx.clone(), |ui| {
-        for (i, t) in a.toasts.iter().enumerate() {
-            let life = match t.level { Level::Info => 5.0, Level::Warn => 12.0, Level::Error => 30.0 };
-            if t.at.elapsed().as_secs_f32() > life {
-                gone = Some(i);
-            }
-            let c = match t.level { Level::Info => theme::SAFE, Level::Warn => theme::WARN, Level::Error => theme::DANGER };
-            egui::Frame::popup(ui.style()).stroke(egui::Stroke::new(1.5, c)).show(ui, |ui| {
-                ui.set_width(330.0);
-                ui.horizontal_top(|ui| {
-                    ui.add(egui::Label::new(&t.text).wrap());
-                    if ui.small_button("✕").clicked() {
-                        gone = Some(i);
-                    }
+    egui::Area::new(egui::Id::unique("toasts")).anchor(egui::Align2::RIGHT_BOTTOM, vec2(-14.0, -64.0)).order(egui::Order::Foreground).show(
+        &a.ctx.clone(),
+        |ui| {
+            for (i, t) in a.toasts.iter().enumerate() {
+                let life = match t.level {
+                    Level::Info => 5.0,
+                    Level::Warn => 12.0,
+                    Level::Error => 30.0,
+                };
+                if t.at.elapsed().as_secs_f32() > life {
+                    gone = Some(i);
+                }
+                let c = match t.level {
+                    Level::Info => theme::SAFE,
+                    Level::Warn => theme::WARN,
+                    Level::Error => theme::DANGER,
+                };
+                egui::Frame::popup(ui.style()).stroke(egui::Stroke::new(1.5, c)).show(ui, |ui| {
+                    ui.set_width(330.0);
+                    ui.horizontal_top(|ui| {
+                        ui.add(egui::Label::new(&t.text).wrap());
+                        if ui.small_button("✕").clicked() {
+                            gone = Some(i);
+                        }
+                    });
                 });
-            });
-        }
-    });
+            }
+        },
+    );
     if let Some(i) = gone {
         a.toasts.remove(i);
     }
@@ -369,18 +436,22 @@ fn operations(a: &mut App, ui: &mut Ui) {
     let ops = a.editor.project().operations.clone();
     let su = a.editor.project().speed_units;
     let (mut swap, mut change) = (None, None);
-    egui::Grid::new("ops-list").striped(true).num_columns(6).spacing([6.0, 4.0]).show(ui, |ui| {
+    egui::Grid::new("ops-list").striped(true).num_columns(6).spacing([6.0, 4.0]).min_col_width(18.0).show(ui, |ui| {
         for (i, o) in ops.iter().enumerate() {
             let (r, resp) = ui.allocate_exact_size(vec2(22.0, 18.0), egui::Sense::click());
-            ui.painter().rect_filled(r, 3.0, theme::rgb(o.color));
+            ui.painter().rect(r, 3.0, theme::rgb(o.color), ui.visuals().widgets.noninteractive.fg_stroke, egui::StrokeKind::Inside);
             let l = &o.layers[0];
             let on = a.current_op == Some(o.id);
             if resp.clicked() | ui.selectable_label(on, RichText::new(&o.name).strong()).clicked() {
                 a.current_op = Some(o.id);
                 a.panel.layer = 0;
             }
-            ui.label(if o.layers.len() > 1 { format!("{} +{}", mode_name(l.mode), o.layers.len() - 1) } else { mode_name(l.mode).into_owned() });
-            ui.label(format!("{:.0} {} / {:.0} %", su.display(l.speed), su.suffix(), l.max_power.0));
+            ui.label(if o.layers.len() > 1 {
+                format!("{} +{}", mode_name(l.mode), o.layers.len() - 1)
+            } else {
+                mode_name(l.mode).into_owned()
+            });
+            ui.label(format!("{:.0} · {:.0} %", su.display(l.speed), l.max_power.0));
             let mut q = o.clone();
             ui.checkbox(&mut q.output, "").on_hover_text(tr("op-output", "Send to the machine"));
             ui.toggle_value(&mut q.visible, "👁").on_hover_text(tr("visible", "Visible"));
@@ -399,20 +470,35 @@ fn operations(a: &mut App, ui: &mut Ui) {
         }
     });
     if let Some((i, j)) = swap {
-        a.edit("Reorder operations", |p, _| { p.operations.swap(i, j); Ok(()) });
+        a.edit("Reorder operations", |p, _| {
+            p.operations.swap(i, j);
+            Ok(())
+        });
     }
     if let Some(q) = change {
-        a.edit("Operation", |p, _| { let o = p.operation_mut(q.id)?; *o = q; Ok(()) });
+        a.edit("Operation", |p, _| {
+            let o = p.operation_mut(q.id)?;
+            *o = q;
+            Ok(())
+        });
     }
     ui.horizontal_wrapped(|ui| {
-        ui.menu_button(tr("op-add", "Add operation"), |ui| for m in [ProcessMode::Line, ProcessMode::Fill, ProcessMode::OffsetFill, ProcessMode::Image] {
-            if ui.button(mode_name(m)).clicked() {
-                add_operation(a, m);
-                ui.close();
+        ui.menu_button(tr("op-add", "Add operation"), |ui| {
+            for m in [ProcessMode::Line, ProcessMode::Fill, ProcessMode::OffsetFill, ProcessMode::Image] {
+                if ui.button(mode_name(m)).clicked() {
+                    add_operation(a, m);
+                    ui.close();
+                }
             }
         });
-        if let Some(id) = a.current_op.filter(|_| ops.len() > 1) && ui.button(tr("delete", "Delete")).clicked() {
-            if a.editor.shapes_using(id) > 0 { a.dialog = Some(crate::dialogs::Dialog::DeleteOperation(id)); } else { a.apply(|e| e.delete_operation(id, OrphanPolicy::Unassign)); }
+        if let Some(id) = a.current_op.filter(|_| ops.len() > 1)
+            && ui.button(tr("delete", "Delete")).clicked()
+        {
+            if a.editor.shapes_using(id) > 0 {
+                a.dialog = Some(crate::dialogs::Dialog::DeleteOperation(id));
+            } else {
+                a.apply(|e| e.delete_operation(id, OrphanPolicy::Unassign));
+            }
         }
     });
     let Some(o) = a.current_op.and_then(|id| a.editor.project().operation(id)).cloned() else { return };
@@ -435,7 +521,11 @@ fn operations(a: &mut App, ui: &mut Ui) {
                 q.layers.push(q.layers[a.panel.layer].clone());
                 a.panel.layer = q.layers.len() - 1;
             }
-            if ui.add_enabled(q.layers.len() > 1, egui::Button::new("−").small()).on_hover_text(tr("layer-remove", "Remove this step")).clicked() {
+            if ui
+                .add_enabled(q.layers.len() > 1, egui::Button::new("−").small())
+                .on_hover_text(tr("layer-remove", "Remove this step"))
+                .clicked()
+            {
                 q.layers.remove(a.panel.layer);
                 a.panel.layer = a.panel.layer.min(q.layers.len() - 1);
             }
@@ -444,7 +534,11 @@ fn operations(a: &mut App, ui: &mut Ui) {
     let i = a.panel.layer;
     process(a, &mut q.layers[i], ui);
     if q != o {
-        a.edit_key("Operation settings", &format!("op{}", o.id.0), |p, _| { let o = p.operation_mut(q.id)?; *o = q; Ok(()) });
+        a.edit_key("Operation settings", &format!("op{}", o.id.0), |p, _| {
+            let o = p.operation_mut(q.id)?;
+            *o = q;
+            Ok(())
+        });
     }
 }
 fn link(a: &mut App, o: &mut Operation, ui: &mut Ui) {
@@ -452,14 +546,21 @@ fn link(a: &mut App, o: &mut Operation, ui: &mut Ui) {
     if state == LinkState::Unlinked {
         return;
     }
-    let name = o.preset.as_ref().and_then(|p| a.materials.preset(p.id)).map(|(m, p)| format!("{} · {}", m.info.name, p.name)).unwrap_or_default();
+    let name =
+        o.preset.as_ref().and_then(|p| a.materials.preset(p.id)).map(|(m, p)| format!("{} · {}", m.info.name, p.name)).unwrap_or_default();
     ui.horizontal_wrapped(|ui| {
         ui.label(format!("🔗 {name}"));
         match state {
             LinkState::InSync => {}
-            LinkState::PresetMissing => { ui.colored_label(theme::WARN, tr("link-missing", "not in the library")); }
-            LinkState::LibraryChanged => { ui.colored_label(theme::WARN, tr("link-library", "library is newer")); }
-            _ => { ui.colored_label(theme::WARN, tr("link-changed", "changed here")); }
+            LinkState::PresetMissing => {
+                ui.colored_label(theme::WARN, tr("link-missing", "not in the library"));
+            }
+            LinkState::LibraryChanged => {
+                ui.colored_label(theme::WARN, tr("link-library", "library is newer"));
+            }
+            _ => {
+                ui.colored_label(theme::WARN, tr("link-changed", "changed here"));
+            }
         }
         if !matches!(state, LinkState::InSync | LinkState::PresetMissing) {
             if ui.small_button(tr("link-take", "Take from library")).clicked() {
@@ -495,14 +596,18 @@ fn process(a: &App, l: &mut ProcessSettings, ui: &mut Ui) {
     }
     g("process").show(ui, |ui| {
         ui.label(tr("mode", "Mode"));
-        egui::ComboBox::from_id_salt("mode").selected_text(mode_name(l.mode)).show_ui(ui, |ui| for m in [ProcessMode::Line, ProcessMode::Fill, ProcessMode::OffsetFill, ProcessMode::Image] { ui.selectable_value(&mut l.mode, m, mode_name(m)); });
+        egui::ComboBox::from_id_salt("mode").selected_text(mode_name(l.mode)).show_ui(ui, |ui| {
+            for m in [ProcessMode::Line, ProcessMode::Fill, ProcessMode::OffsetFill, ProcessMode::Image] {
+                ui.selectable_value(&mut l.mode, m, mode_name(m));
+            }
+        });
         ui.end_row();
         num(ui, "speed", "Speed", |_| Num::new(&mut l.speed.0).range(0.01, 50_000.0).speed(su));
         num(ui, "max-power", "Power", |_| Num::new(&mut l.max_power.0).range(0.0, 100.0).suffix("%"));
         if !simple || l.min_power != l.max_power {
             num(ui, "min-power", "Lowest power", |_| Num::new(&mut l.min_power.0).range(0.0, 100.0).suffix("%"));
         }
-        ui.label(tr("passes", "passes"));
+        ui.label(tr("passes-title", "Passes"));
         ui.add(egui::DragValue::new(&mut l.passes).range(1..=1000));
         ui.end_row();
         flag(ui, "enabled", "Enabled", &mut l.enabled);
@@ -515,7 +620,12 @@ fn process(a: &App, l: &mut ProcessSettings, ui: &mut Ui) {
     });
     ui.weak(match l.mode {
         ProcessMode::Line => String::new(),
-        _ => format!("{:.0} {} · {:.0} dpi", 1.0 / l.fill.interval.0.max(1e-6), tr("lines-mm", "lines per mm"), 25.4 / l.fill.interval.0.max(1e-6)),
+        _ => format!(
+            "{:.0} {} · {:.0} dpi",
+            1.0 / l.fill.interval.0.max(1e-6),
+            tr("lines-mm", "lines per mm"),
+            25.4 / l.fill.interval.0.max(1e-6)
+        ),
     });
     for p in l.problems() {
         ui.colored_label(theme::DANGER, p);
@@ -524,18 +634,22 @@ fn process(a: &App, l: &mut ProcessSettings, ui: &mut Ui) {
         return;
     }
     if matches!(l.mode, ProcessMode::Fill | ProcessMode::Image) {
-        egui::CollapsingHeader::new(tr("fill-settings", "Fill")).show(ui, |ui| g("fill").show(ui, |ui| {
-            num(ui, "angle", "Angle", |_| Num::new(&mut l.fill.angle.0).range(-360.0, 360.0).suffix("°"));
-            num(ui, "angle-step", "Angle change per pass", |_| Num::new(&mut l.fill.angle_increment.0).range(-360.0, 360.0).suffix("°"));
-            num(ui, "overscan", "Overscan", |_| Num::new(&mut l.fill.overscan.0).range(0.0, 200.0).suffix("mm"));
-            flag(ui, "bidirectional", "Both directions", &mut l.fill.bidirectional);
-            if l.mode == ProcessMode::Fill {
-                flag(ui, "cross-hatch", "Cross-hatch", &mut l.fill.cross_hatch);
-                flag(ui, "flood", "Skip empty areas", &mut l.fill.flood);
-                flag(ui, "auto-rotate", "Turn lines with the shape", &mut l.fill.auto_rotate);
-                flag(ui, "group-all", "Fill all shapes together", &mut l.fill.group_all);
-            }
-        }));
+        egui::CollapsingHeader::new(tr("fill-settings", "Fill")).show(ui, |ui| {
+            g("fill").show(ui, |ui| {
+                num(ui, "angle", "Angle", |_| Num::new(&mut l.fill.angle.0).range(-360.0, 360.0).suffix("°"));
+                num(ui, "angle-step", "Angle change per pass", |_| {
+                    Num::new(&mut l.fill.angle_increment.0).range(-360.0, 360.0).suffix("°")
+                });
+                num(ui, "overscan", "Overscan", |_| Num::new(&mut l.fill.overscan.0).range(0.0, 200.0).suffix("mm"));
+                flag(ui, "bidirectional", "Both directions", &mut l.fill.bidirectional);
+                if l.mode == ProcessMode::Fill {
+                    flag(ui, "cross-hatch", "Cross-hatch", &mut l.fill.cross_hatch);
+                    flag(ui, "flood", "Skip empty areas", &mut l.fill.flood);
+                    flag(ui, "auto-rotate", "Turn lines with the shape", &mut l.fill.auto_rotate);
+                    flag(ui, "group-all", "Fill all shapes together", &mut l.fill.group_all);
+                }
+            })
+        });
     }
     if l.mode == ProcessMode::OffsetFill {
         g("rings").show(ui, |ui| {
@@ -552,24 +666,36 @@ fn process(a: &App, l: &mut ProcessSettings, ui: &mut Ui) {
         });
     }
     if l.mode == ProcessMode::Line {
-        egui::CollapsingHeader::new(tr("cut-settings", "Cutting")).show(ui, |ui| g("cut").show(ui, |ui| {
-            num(ui, "kerf-offset", "Kerf offset", |_| Num::new(&mut l.kerf.0).range(-5.0, 5.0).decimals(3).suffix("mm"));
-            num(ui, "overcut", "Overcut", |_| Num::new(&mut l.overcut.0).range(0.0, 100.0).suffix("mm"));
-            num(ui, "pierce", "Pierce time", |_| Num::new(&mut l.pierce.0).range(0.0, 60_000.0).suffix("ms"));
-            ui.label(tr("direction", "Direction"));
-            let name = |d: Direction| match d { Direction::AsDrawn => tr("dir-drawn", "As drawn"), Direction::Conventional => tr("dir-conventional", "Conventional"), Direction::Climb => tr("dir-climb", "Climb") };
-            egui::ComboBox::from_id_salt("dir").selected_text(name(l.direction)).show_ui(ui, |ui| for d in [Direction::AsDrawn, Direction::Conventional, Direction::Climb] { ui.selectable_value(&mut l.direction, d, name(d)); });
-            ui.end_row();
-        }));
-        egui::CollapsingHeader::new(tr("leads", "Lead-in and lead-out")).show(ui, |ui| for (key, en, s) in [("lead-in", "Lead-in", &mut l.lead_in), ("lead-out", "Lead-out", &mut l.lead_out)] {
-            ui.checkbox(&mut s.enabled, tr(key, en));
-            if s.enabled {
-                ui.horizontal(|ui| {
-                    ui.selectable_value(&mut s.kind, LeadKind::Line, tr("lead-line", "Line"));
-                    ui.selectable_value(&mut s.kind, LeadKind::Arc, tr("lead-arc", "Arc"));
-                    Num::new(&mut s.length.0).range(0.01, 200.0).suffix("mm").named(en).show(ui);
-                    Num::new(&mut s.angle.0).range(0.0, 180.0).suffix("°").named(key).show(ui);
+        egui::CollapsingHeader::new(tr("cut-settings", "Cutting")).show(ui, |ui| {
+            g("cut").show(ui, |ui| {
+                num(ui, "kerf-offset", "Kerf offset", |_| Num::new(&mut l.kerf.0).range(-5.0, 5.0).decimals(3).suffix("mm"));
+                num(ui, "overcut", "Overcut", |_| Num::new(&mut l.overcut.0).range(0.0, 100.0).suffix("mm"));
+                num(ui, "pierce", "Pierce time", |_| Num::new(&mut l.pierce.0).range(0.0, 60_000.0).suffix("ms"));
+                ui.label(tr("direction", "Direction"));
+                let name = |d: Direction| match d {
+                    Direction::AsDrawn => tr("dir-drawn", "As drawn"),
+                    Direction::Conventional => tr("dir-conventional", "Conventional"),
+                    Direction::Climb => tr("dir-climb", "Climb"),
+                };
+                egui::ComboBox::from_id_salt("dir").selected_text(name(l.direction)).show_ui(ui, |ui| {
+                    for d in [Direction::AsDrawn, Direction::Conventional, Direction::Climb] {
+                        ui.selectable_value(&mut l.direction, d, name(d));
+                    }
                 });
+                ui.end_row();
+            })
+        });
+        egui::CollapsingHeader::new(tr("leads", "Lead-in and lead-out")).show(ui, |ui| {
+            for (key, en, s) in [("lead-in", "Lead-in", &mut l.lead_in), ("lead-out", "Lead-out", &mut l.lead_out)] {
+                ui.checkbox(&mut s.enabled, tr(key, en));
+                if s.enabled {
+                    ui.horizontal(|ui| {
+                        ui.selectable_value(&mut s.kind, LeadKind::Line, tr("lead-line", "Line"));
+                        ui.selectable_value(&mut s.kind, LeadKind::Arc, tr("lead-arc", "Arc"));
+                        Num::new(&mut s.length.0).range(0.01, 200.0).suffix("mm").named(en).show(ui);
+                        Num::new(&mut s.angle.0).range(0.0, 180.0).suffix("°").named(key).show(ui);
+                    });
+                }
             }
         });
         egui::CollapsingHeader::new(tr("tabs", "Holding tabs")).show(ui, |ui| {
@@ -581,7 +707,11 @@ fn process(a: &App, l: &mut ProcessSettings, ui: &mut Ui) {
                     num(ui, "tab-power", "Power in tabs", |_| Num::new(&mut t.power.0).range(0.0, 100.0).suffix("%"));
                     ui.label(tr("tab-placement", "Placement"));
                     ui.horizontal(|ui| {
-                        if ui.selectable_label(t.placement == TabPlacement::Manual, tr("tab-manual", "By hand")).on_hover_text(tr("tab-manual-hint", "Place them with the tab tool")).clicked() {
+                        if ui
+                            .selectable_label(t.placement == TabPlacement::Manual, tr("tab-manual", "By hand"))
+                            .on_hover_text(tr("tab-manual-hint", "Place them with the tab tool"))
+                            .clicked()
+                        {
                             t.placement = TabPlacement::Manual;
                         }
                         if ui.selectable_label(matches!(t.placement, TabPlacement::Count(_)), tr("tab-count", "Number")).clicked() {
@@ -591,8 +721,12 @@ fn process(a: &App, l: &mut ProcessSettings, ui: &mut Ui) {
                             t.placement = TabPlacement::Spacing(units::Mm(50.0));
                         }
                         match &mut t.placement {
-                            TabPlacement::Count(n) => { ui.add(egui::DragValue::new(n).range(1..=1000)); }
-                            TabPlacement::Spacing(s) => { Num::new(&mut s.0).range(0.5, 10_000.0).suffix("mm").named("tab spacing").show(ui); }
+                            TabPlacement::Count(n) => {
+                                ui.add(egui::DragValue::new(n).range(1..=1000));
+                            }
+                            TabPlacement::Spacing(s) => {
+                                Num::new(&mut s.0).range(0.5, 10_000.0).suffix("mm").named("tab spacing").show(ui);
+                            }
                             TabPlacement::Manual => {}
                         }
                     });
@@ -616,24 +750,34 @@ fn process(a: &App, l: &mut ProcessSettings, ui: &mut Ui) {
         });
     }
     if [C::Frequency, C::QPulse, C::GalvoTiming].iter().any(|c| dev.can(*c)) {
-        egui::CollapsingHeader::new(tr("source", "Laser source")).show(ui, |ui| g("source").show(ui, |ui| {
-            let s = &mut l.source;
-            for (key, en, v, unit, d, c) in [
-                ("frequency", "Frequency", &mut s.frequency_khz, "kHz", 30.0, C::Frequency), ("q-pulse", "Pulse length", &mut s.q_pulse_ns, "ns", 200.0, C::QPulse), ("on-delay", "Laser on delay", &mut s.laser_on_delay_us, "µs", 100.0, C::GalvoTiming),
-                ("off-delay", "Laser off delay", &mut s.laser_off_delay_us, "µs", 100.0, C::GalvoTiming), ("end-delay", "End delay", &mut s.mark_end_delay_us, "µs", 300.0, C::GalvoTiming), ("polygon-delay", "Corner delay", &mut s.polygon_delay_us, "µs", 50.0, C::GalvoTiming),
-            ] {
-                if !dev.can(c) {
-                    continue;
+        egui::CollapsingHeader::new(tr("source", "Laser source")).show(ui, |ui| {
+            g("source").show(ui, |ui| {
+                let s = &mut l.source;
+                for (key, en, v, unit, d, c) in [
+                    ("frequency", "Frequency", &mut s.frequency_khz, "kHz", 30.0, C::Frequency),
+                    ("q-pulse", "Pulse length", &mut s.q_pulse_ns, "ns", 200.0, C::QPulse),
+                    ("on-delay", "Laser on delay", &mut s.laser_on_delay_us, "µs", 100.0, C::GalvoTiming),
+                    ("off-delay", "Laser off delay", &mut s.laser_off_delay_us, "µs", 100.0, C::GalvoTiming),
+                    ("end-delay", "End delay", &mut s.mark_end_delay_us, "µs", 300.0, C::GalvoTiming),
+                    ("polygon-delay", "Corner delay", &mut s.polygon_delay_us, "µs", 50.0, C::GalvoTiming),
+                ] {
+                    if !dev.can(c) {
+                        continue;
+                    }
+                    let mut on = v.is_some();
+                    ui.checkbox(&mut on, tr(key, en));
+                    if on != v.is_some() {
+                        *v = on.then_some(d);
+                    }
+                    if let Some(v) = v {
+                        Num::new(v).range(-10_000.0, 100_000.0).suffix(unit).named(en).show(ui);
+                    } else {
+                        ui.weak(tr("device-default", "device default"));
+                    }
+                    ui.end_row();
                 }
-                let mut on = v.is_some();
-                ui.checkbox(&mut on, tr(key, en));
-                if on != v.is_some() {
-                    *v = on.then_some(d);
-                }
-                if let Some(v) = v { Num::new(v).range(-10_000.0, 100_000.0).suffix(unit).named(en).show(ui); } else { ui.weak(tr("device-default", "device default")); }
-                ui.end_row();
-            }
-        }));
+            })
+        });
     }
 }
 // ----- shape
@@ -657,10 +801,22 @@ fn properties(a: &mut App, ui: &mut Ui) {
     let same = sel.iter().all(|x| x.operation == first.operation);
     egui::Grid::new("common").num_columns(2).show(ui, |ui| {
         ui.label(tr("operation", "Operation"));
-        let t = if !same { "—".into() } else { s.operation.and_then(|o| ops.iter().find(|p| p.id == o)).map_or("—".into(), |o| o.name.clone()) };
-        egui::ComboBox::from_id_salt("shape-op").selected_text(t).show_ui(ui, |ui| for o in &ops {
-            if ui.selectable_label(same && s.operation == Some(o.id), RichText::new(&o.name).color(theme::on_page(o.color, ui.visuals().dark_mode))).clicked() {
-                a.apply(|e| e.assign_operation(o.id));
+        let t = if !same {
+            "—".into()
+        } else {
+            s.operation.and_then(|o| ops.iter().find(|p| p.id == o)).map_or("—".into(), |o| o.name.clone())
+        };
+        egui::ComboBox::from_id_salt("shape-op").selected_text(t).show_ui(ui, |ui| {
+            for o in &ops {
+                if ui
+                    .selectable_label(
+                        same && s.operation == Some(o.id),
+                        RichText::new(&o.name).color(theme::on_page(o.color, ui.visuals().dark_mode)),
+                    )
+                    .clicked()
+                {
+                    a.apply(|e| e.assign_operation(o.id));
+                }
             }
         });
         ui.end_row();
@@ -680,9 +836,15 @@ fn properties(a: &mut App, ui: &mut Ui) {
         a.edit_key("Shape properties", "shape-common", |p, sel| {
             for id in sel.iter() {
                 let x = p.find_mut(*id)?;
-                if p0 != was.priority { x.priority = p0; }
-                if c0 != was.cut_last { x.cut_last = c0; }
-                if l0 != was.locked { x.locked = l0; }
+                if p0 != was.priority {
+                    x.priority = p0;
+                }
+                if c0 != was.cut_last {
+                    x.cut_last = c0;
+                }
+                if l0 != was.locked {
+                    x.locked = l0;
+                }
             }
             Ok(())
         });
@@ -695,10 +857,15 @@ fn properties(a: &mut App, ui: &mut Ui) {
             if locked && s.kind != first.kind {
                 a.info(tr("is-locked", "This shape is locked"));
             } else {
-                a.edit_key("Shape properties", &format!("shape{}", first.id.0), |p, _| { *p.find_mut(first.id)? = s; Ok(()) });
+                a.edit_key("Shape properties", &format!("shape{}", first.id.0), |p, _| {
+                    *p.find_mut(first.id)? = s;
+                    Ok(())
+                });
             }
         }
-    } else if sel.iter().all(|x| matches!(x.kind, ShapeKind::Bitmap(_))) && let ShapeKind::Bitmap(b) = &first.kind {
+    } else if sel.iter().all(|x| matches!(x.kind, ShapeKind::Bitmap(_)))
+        && let ShapeKind::Bitmap(b) = &first.kind
+    {
         let mut st = b.settings.clone();
         image_settings(a, &mut st, ui);
         if st != b.settings {
@@ -744,7 +911,11 @@ fn kind(a: &mut App, s: &mut Shape, ui: &mut Ui) {
                 ui.label(&r.name).on_hover_text(r.source_path.as_deref().unwrap_or(""));
             }
             image_settings(a, &mut b.settings, ui);
-            ui.horizontal_wrapped(|ui| for id in ["trace", "refresh-image", "replace-image", "unmask", "export-image"] { commands::item(a, ui, id); });
+            ui.horizontal_wrapped(|ui| {
+                for id in ["trace", "refresh-image", "replace-image", "unmask", "export-image"] {
+                    commands::item(a, ui, id);
+                }
+            });
         }
         ShapeKind::Model(m) => {
             image_settings(a, &mut m.settings, ui);
@@ -884,7 +1055,11 @@ fn text(a: &mut App, t: &mut TextShape, ui: &mut Ui) {
     egui::Grid::new("text").num_columns(2).show(ui, |ui| {
         ui.label(tr("font", "Font"));
         let engine = a.text.clone();
-        egui::ComboBox::from_id_salt("font").width(170.0).height(320.0).selected_text(&t.font).show_ui(ui, |ui| for f in engine.families() { ui.selectable_value(&mut t.font, f.clone(), &f); });
+        egui::ComboBox::from_id_salt("font").width(170.0).height(320.0).selected_text(&t.font).show_ui(ui, |ui| {
+            for f in engine.families() {
+                ui.selectable_value(&mut t.font, f.clone(), &f);
+            }
+        });
         ui.end_row();
         ui.label("");
         ui.horizontal(|ui| {
@@ -895,7 +1070,9 @@ fn text(a: &mut App, t: &mut TextShape, ui: &mut Ui) {
         });
         ui.end_row();
         len(ui, u, "text-height", "Letter height", &mut t.height, 0.1);
-        for (key, en, v) in [("letter-spacing", "Letter spacing", &mut t.letter_spacing), ("line-spacing", "Line spacing", &mut t.line_spacing)] {
+        for (key, en, v) in
+            [("letter-spacing", "Letter spacing", &mut t.letter_spacing), ("line-spacing", "Line spacing", &mut t.line_spacing)]
+        {
             ui.label(tr(key, en));
             Num::new(v).range(-500.0, 1000.0).suffix("%").named(en).show(ui);
             ui.end_row();
@@ -906,7 +1083,12 @@ fn text(a: &mut App, t: &mut TextShape, ui: &mut Ui) {
                 ui.selectable_value(&mut t.h_align, v, n);
             }
             ui.separator();
-            for (v, n) in [(VAlign::Top, tr("top", "Top")), (VAlign::Middle, tr("middle", "Middle")), (VAlign::Baseline, tr("baseline", "Base")), (VAlign::Bottom, tr("bottom", "Bottom"))] {
+            for (v, n) in [
+                (VAlign::Top, tr("top", "Top")),
+                (VAlign::Middle, tr("middle", "Middle")),
+                (VAlign::Baseline, tr("baseline", "Base")),
+                (VAlign::Bottom, tr("bottom", "Bottom")),
+            ] {
                 ui.selectable_value(&mut t.v_align, v, n);
             }
         });
@@ -929,12 +1111,16 @@ fn text(a: &mut App, t: &mut TextShape, ui: &mut Ui) {
             t.on_path = None;
         }
     } else if !a.editor.selection().is_empty() {
-        let mut others = a.editor.project().shapes.iter().filter(|s| matches!(s.kind, ShapeKind::Path { .. } | ShapeKind::Ellipse { .. })).peekable();
+        let mut others =
+            a.editor.project().shapes.iter().filter(|s| matches!(s.kind, ShapeKind::Path { .. } | ShapeKind::Ellipse { .. })).peekable();
         if others.peek().is_some() {
             ui.menu_button(tr("on-path", "Put on a path…"), |ui| {
                 let list: Vec<(String, ShapeId)> = others.map(|s| (s.label().to_owned(), s.id)).take(30).collect();
                 for (n, id) in list {
-                    if ui.button(n).clicked() && let Some(s) = a.editor.project().find(id) && let Ok(p) = a.with_resolver(|r| arrange::world_path(r, s)) {
+                    if ui.button(n).clicked()
+                        && let Some(s) = a.editor.project().find(id)
+                        && let Ok(p) = a.with_resolver(|r| arrange::world_path(r, s))
+                    {
                         let inv = a.editor.selected().first().map_or(Affine::IDENTITY, |s| s.transform.inverse());
                         t.on_path = Some(p.transformed(inv));
                         ui.close();
@@ -944,8 +1130,12 @@ fn text(a: &mut App, t: &mut TextShape, ui: &mut Ui) {
         }
     }
     match taglio_text::variables::fields_used(&t.text) {
-        Err(e) => { ui.colored_label(theme::DANGER, e.to_string()); }
-        Ok(f) if !f.is_empty() => { ui.weak(tr("variables-hint", "Values come from the panel “Variable text”.")); }
+        Err(e) => {
+            ui.colored_label(theme::DANGER, e.to_string());
+        }
+        Ok(f) if !f.is_empty() => {
+            ui.weak(tr("variables-hint", "Values come from the panel “Variable text”."));
+        }
         Ok(_) => {}
     }
     let now = a.now();
@@ -975,7 +1165,14 @@ fn image_settings(a: &mut App, s: &mut ImageSettings, ui: &mut Ui) {
             }
         });
         ui.end_row();
-        for (key, en, v, lo, hi) in [("brightness", "Brightness", &mut s.brightness, -100.0, 100.0), ("contrast", "Contrast", &mut s.contrast, -100.0, 100.0), ("gamma", "Gamma", &mut s.gamma, 0.1, 5.0), ("sharpen", "Sharpen", &mut s.sharpen, 0.0, 500.0), ("sharpen-radius", "Sharpen radius", &mut s.sharpen_radius, 0.1, 20.0), ("sharpen-threshold", "Sharpen threshold", &mut s.sharpen_threshold, 0.0, 255.0)] {
+        for (key, en, v, lo, hi) in [
+            ("brightness", "Brightness", &mut s.brightness, -100.0, 100.0),
+            ("contrast", "Contrast", &mut s.contrast, -100.0, 100.0),
+            ("gamma", "Gamma", &mut s.gamma, 0.1, 5.0),
+            ("sharpen", "Sharpen", &mut s.sharpen, 0.0, 500.0),
+            ("sharpen-radius", "Sharpen radius", &mut s.sharpen_radius, 0.1, 20.0),
+            ("sharpen-threshold", "Sharpen threshold", &mut s.sharpen_threshold, 0.0, 255.0),
+        ] {
             ui.label(tr(key, en));
             ui.add(egui::Slider::new(v, lo..=hi));
             ui.end_row();
@@ -1026,7 +1223,9 @@ fn materials(a: &mut App, ui: &mut Ui) {
     ui.horizontal(|ui| {
         ui.add(egui::TextEdit::singleline(&mut a.panel.material_query).hint_text(tr("search", "Search")).desired_width(150.0));
         ui.menu_button("⋯", |ui| {
-            if ui.button(tr("materials-import", "Import library…")).clicked() && let Some(p) = rfd::FileDialog::new().add_filter("Taglio", &[taglio_library::materials::EXTENSION]).pick_file() {
+            if ui.button(tr("materials-import", "Import library…")).clicked()
+                && let Some(p) = rfd::FileDialog::new().add_filter("Taglio", &[taglio_library::materials::EXTENSION]).pick_file()
+            {
                 match taglio_library::materials::MaterialLibrary::load(&p) {
                     Ok(Some(l)) => {
                         let m = taglio_library::materials::Merge::new(None, a.materials.clone(), l.value);
@@ -1042,7 +1241,10 @@ fn materials(a: &mut App, ui: &mut Ui) {
                     Err(e) => a.error(e.to_string()),
                 }
             }
-            if ui.button(tr("materials-export", "Export library…")).clicked() && let Some(p) = rfd::FileDialog::new().set_file_name(format!("materials.{}", taglio_library::materials::EXTENSION)).save_file() {
+            if ui.button(tr("materials-export", "Export library…")).clicked()
+                && let Some(p) =
+                    rfd::FileDialog::new().set_file_name(format!("materials.{}", taglio_library::materials::EXTENSION)).save_file()
+            {
                 let r = a.materials.save(&p);
                 a.report(r);
             }
@@ -1058,10 +1260,24 @@ fn materials(a: &mut App, ui: &mut Ui) {
         egui::CollapsingHeader::new(t).id_salt(m.id.0).default_open(lib.materials.len() < 6).show(ui, |ui| {
             for p in &m.presets {
                 ui.horizontal(|ui| {
-                    ui.label(&p.name).on_hover_text(p.layers.iter().map(|l| format!("{}: {:.0} mm/s, {:.0} %", mode_name(l.mode), l.speed.0, l.max_power.0)).collect::<Vec<_>>().join("\n"));
-                    if ui.add_enabled(op.is_some(), egui::Button::new(tr("use", "Use")).small()).on_hover_text(tr("use-hint", "Put into the current operation and keep the link")).clicked() && let Some(o) = op {
+                    ui.label(&p.name).on_hover_text(
+                        p.layers
+                            .iter()
+                            .map(|l| format!("{}: {:.0} mm/s, {:.0} %", mode_name(l.mode), l.speed.0, l.max_power.0))
+                            .collect::<Vec<_>>()
+                            .join("\n"),
+                    );
+                    if ui
+                        .add_enabled(op.is_some(), egui::Button::new(tr("use", "Use")).small())
+                        .on_hover_text(tr("use-hint", "Put into the current operation and keep the link"))
+                        .clicked()
+                        && let Some(o) = op
+                    {
                         let mut r = Ok(());
-                        a.edit("Use preset", |q, _| { r = lib.link(q.operation_mut(o)?, p.id); Ok(()) });
+                        a.edit("Use preset", |q, _| {
+                            r = lib.link(q.operation_mut(o)?, p.id);
+                            Ok(())
+                        });
                         a.report(r);
                     }
                     if ui.small_button("⧉").on_hover_text(tr("duplicate", "Duplicate")).clicked() {
@@ -1075,19 +1291,31 @@ fn materials(a: &mut App, ui: &mut Ui) {
                 });
             }
             ui.horizontal(|ui| {
-                ui.add(egui::TextEdit::singleline(&mut a.panel.preset_name).hint_text(tr("preset-name", "Preset name")).desired_width(110.0));
+                ui.add(
+                    egui::TextEdit::singleline(&mut a.panel.preset_name).hint_text(tr("preset-name", "Preset name")).desired_width(110.0),
+                );
                 let ok = op.is_some() && !a.panel.preset_name.trim().is_empty();
-                if ui.add_enabled(ok, egui::Button::new(tr("preset-store", "Store current operation")).small()).clicked() && let Some(o) = op {
+                if ui.add_enabled(ok, egui::Button::new(tr("preset-store", "Store current operation")).small()).clicked()
+                    && let Some(o) = op
+                {
                     let n = std::mem::take(&mut a.panel.preset_name);
                     let mut l = a.materials.clone();
                     let mut r = Ok(());
-                    a.edit("Store preset", |q, _| { r = l.create_preset_from(q.operation_mut(o)?, m.id, n.trim()).map(|_| ()); Ok(()) });
+                    a.edit("Store preset", |q, _| {
+                        r = l.create_preset_from(q.operation_mut(o)?, m.id, n.trim()).map(|_| ());
+                        Ok(())
+                    });
                     if a.report(r).is_some() {
                         a.materials = l;
                         dirty = true;
                     }
                 }
-                if ui.add_enabled(m.presets.is_empty(), egui::Button::new("✕").small()).on_hover_text(tr("material-delete", "Delete material")).on_disabled_hover_text(tr("material-full", "Delete its presets first")).clicked() {
+                if ui
+                    .add_enabled(m.presets.is_empty(), egui::Button::new("✕").small())
+                    .on_hover_text(tr("material-delete", "Delete material"))
+                    .on_disabled_hover_text(tr("material-full", "Delete its presets first"))
+                    .clicked()
+                {
                     let r = a.materials.remove_material(m.id);
                     dirty |= a.report(r).is_some();
                 }
@@ -1097,7 +1325,13 @@ fn materials(a: &mut App, ui: &mut Ui) {
     ui.separator();
     ui.horizontal(|ui| {
         ui.add(egui::TextEdit::singleline(&mut a.panel.material_name).hint_text(tr("material-name", "New material")).desired_width(110.0));
-        Num::new(&mut a.panel.material_thickness).range(0.0, 1000.0).suffix("mm").width(70.0).named("thickness").show(ui).on_hover_text(tr("thickness", "Material thickness"));
+        Num::new(&mut a.panel.material_thickness)
+            .range(0.0, 1000.0)
+            .suffix("mm")
+            .width(70.0)
+            .named("thickness")
+            .show(ui)
+            .on_hover_text(tr("thickness", "Material thickness"));
         if ui.add_enabled(!a.panel.material_name.trim().is_empty(), egui::Button::new(tr("add", "Add"))).clicked() {
             let t = a.panel.material_thickness;
             let r = a.materials.add_material(MaterialInfo::new(a.panel.material_name.trim(), (t > 0.0).then_some(t)));
@@ -1115,10 +1349,14 @@ fn materials(a: &mut App, ui: &mut Ui) {
 fn art(a: &mut App, ui: &mut Ui) {
     ui.horizontal(|ui| {
         ui.add(egui::TextEdit::singleline(&mut a.panel.art_query).hint_text(tr("search", "Search")).desired_width(130.0));
-        if ui.button(tr("art-open", "Open…")).clicked() && let Some(p) = rfd::FileDialog::new().add_filter("Taglio art", &["taglio-art"]).pick_file() {
+        if ui.button(tr("art-open", "Open…")).clicked()
+            && let Some(p) = rfd::FileDialog::new().add_filter("Taglio art", &["taglio-art"]).pick_file()
+        {
             open_art(a, &p);
         }
-        if ui.button(tr("art-new", "New…")).clicked() && let Some(p) = rfd::FileDialog::new().set_file_name("library.taglio-art").save_file() {
+        if ui.button(tr("art-new", "New…")).clicked()
+            && let Some(p) = rfd::FileDialog::new().set_file_name("library.taglio-art").save_file()
+        {
             let mut l = taglio_library::art::ArtLibrary::new(crate::app::file_stem(Some(&p)));
             let r = l.save_as(&p);
             if a.report(r).is_some() {
@@ -1131,34 +1369,44 @@ fn art(a: &mut App, ui: &mut Ui) {
         ui.weak(tr("art-none", "Open or create a library to keep artwork for reuse."));
         return;
     }
-    let found: Vec<(usize, taglio_library::art::ArtItem)> = a.art.filter(&a.panel.art_query, &BTreeSet::new()).into_iter().map(|(i, x)| (i, x.clone())).collect();
+    let found: Vec<(usize, taglio_library::art::ArtItem)> =
+        a.art.filter(&a.panel.art_query, &BTreeSet::new()).into_iter().map(|(i, x)| (i, x.clone())).collect();
     let mut save = None;
     ui.horizontal_wrapped(|ui| {
         for (lib, x) in &found {
-            ui.allocate_ui(vec2(84.0, 104.0), |ui| ui.vertical_centered(|ui| {
-                if !a.art_textures.contains_key(&x.id.0) && let Some(f) = x.thumbnail.as_ref().and_then(|t| taglio_camera::Frame::decode(t).ok()) {
-                    let img = egui::ColorImage::from_rgb([f.width as usize, f.height as usize], &f.rgb);
-                    a.art_textures.insert(x.id.0, a.ctx.load_texture("art", img, Default::default()));
-                }
-                let r = match a.art_textures.get(&x.id.0) {
-                    Some(t) => ui.add(egui::Image::new((t.id(), vec2(72.0, 72.0))).sense(egui::Sense::click())),
-                    None => ui.add_sized([72.0, 72.0], egui::Button::new("▦")),
-                };
-                let r = r.on_hover_text(format!("{}\n{}", x.name, x.tags.iter().cloned().collect::<Vec<_>>().join(", ")));
-                if r.clicked() {
-                    let c = a.editor.project().workspace_rect().center();
-                    let b = art_bounds(a, &x.fragment);
-                    let d = (c.x - b.x, c.y - b.y);
-                    a.edit("Insert artwork", |p, sel| { *sel = taglio_library::art::insert_fragment(&x.fragment, p, d, Default::default()).into_iter().collect(); Ok(()) });
-                }
-                r.context_menu(|ui| if ui.button(tr("delete", "Delete")).clicked() {
-                    let r = a.art.libraries[*lib].delete(x.id);
-                    a.report(r);
-                    save = Some(*lib);
-                    ui.close();
-                });
-                ui.add(egui::Label::new(RichText::new(&x.name).small()).truncate());
-            }));
+            ui.allocate_ui(vec2(84.0, 104.0), |ui| {
+                ui.vertical_centered(|ui| {
+                    if !a.art_textures.contains_key(&x.id.0)
+                        && let Some(f) = x.thumbnail.as_ref().and_then(|t| taglio_camera::Frame::decode(t).ok())
+                    {
+                        let img = egui::ColorImage::from_rgb([f.width as usize, f.height as usize], &f.rgb);
+                        a.art_textures.insert(x.id.0, a.ctx.load_texture("art", img, Default::default()));
+                    }
+                    let r = match a.art_textures.get(&x.id.0) {
+                        Some(t) => ui.add(egui::Image::new((t.id(), vec2(72.0, 72.0))).sense(egui::Sense::click())),
+                        None => ui.add_sized([72.0, 72.0], egui::Button::new("▦")),
+                    };
+                    let r = r.on_hover_text(format!("{}\n{}", x.name, x.tags.iter().cloned().collect::<Vec<_>>().join(", ")));
+                    if r.clicked() {
+                        let c = a.editor.project().workspace_rect().center();
+                        let b = art_bounds(a, &x.fragment);
+                        let d = (c.x - b.x, c.y - b.y);
+                        a.edit("Insert artwork", |p, sel| {
+                            *sel = taglio_library::art::insert_fragment(&x.fragment, p, d, Default::default()).into_iter().collect();
+                            Ok(())
+                        });
+                    }
+                    r.context_menu(|ui| {
+                        if ui.button(tr("delete", "Delete")).clicked() {
+                            let r = a.art.libraries[*lib].delete(x.id);
+                            a.report(r);
+                            save = Some(*lib);
+                            ui.close();
+                        }
+                    });
+                    ui.add(egui::Label::new(RichText::new(&x.name).small()).truncate());
+                })
+            });
         }
     });
     ui.separator();
@@ -1231,7 +1479,11 @@ fn variables(a: &mut App, ui: &mut Ui) {
     let p = a.editor.project().clone();
     let mut v = p.variables.clone();
     egui::Grid::new("vars").num_columns(2).show(ui, |ui| {
-        for (key, en, x) in [("serial-start", "First number", &mut v.start), ("serial-current", "Current number", &mut v.current), ("serial-increment", "Increment", &mut v.increment)] {
+        for (key, en, x) in [
+            ("serial-start", "First number", &mut v.start),
+            ("serial-current", "Current number", &mut v.current),
+            ("serial-increment", "Increment", &mut v.increment),
+        ] {
             ui.label(tr(key, en));
             ui.add(egui::DragValue::new(x));
             ui.end_row();
@@ -1262,9 +1514,13 @@ fn variables(a: &mut App, ui: &mut Ui) {
     ui.separator();
     ui.checkbox(&mut a.panel.csv_header, tr("csv-header", "The first line contains the column names"));
     ui.horizontal(|ui| {
-        if ui.button(tr("csv-load", "Load CSV…")).clicked() && let Some(f) = rfd::FileDialog::new().add_filter("CSV", &["csv", "tsv", "txt"]).pick_file() {
+        if ui.button(tr("csv-load", "Load CSV…")).clicked()
+            && let Some(f) = rfd::FileDialog::new().add_filter("CSV", &["csv", "tsv", "txt"]).pick_file()
+        {
             let name = f.file_name().unwrap_or_default().to_string_lossy().into_owned();
-            let r = std::fs::read(&f).map_err(|e| e.to_string()).and_then(|b| taglio_text::variables::load_csv(&name, &b, a.panel.csv_header, None).map_err(|e| e.to_string()));
+            let r = std::fs::read(&f)
+                .map_err(|e| e.to_string())
+                .and_then(|b| taglio_text::variables::load_csv(&name, &b, a.panel.csv_header, None).map_err(|e| e.to_string()));
             if let Some(t) = a.report(r) {
                 v.csv = Some(t);
             }
@@ -1278,7 +1534,7 @@ fn variables(a: &mut App, ui: &mut Ui) {
         ui.weak(t.header.iter().map(|h| format!("{{csv:{h}}}")).collect::<Vec<_>>().join(" "));
     }
     ui.separator();
-    ui.weak(tr("variables-help", "In texts and codes: {serial:04}, {date:%d/%m/%Y}, {date+30}, {time:%H:%M}, {csv:Name}."));
+    ui.weak(format!("{} {}", tr("variables-help", "In texts and codes:"), "{serial:04}, {date:%d/%m/%Y}, {date+30}, {time:%H:%M}, {csv:Name}"));
     // What the next parts will say.
     let mut texts: Vec<(String, i64)> = vec![];
     for s in &p.shapes {
@@ -1292,22 +1548,38 @@ fn variables(a: &mut App, ui: &mut Ui) {
     if !texts.is_empty() {
         let now = a.now();
         let list: Vec<(&str, i64)> = texts.iter().map(|t| (t.0.as_str(), t.1)).collect();
-        egui::Grid::new("vars-preview").striped(true).show(ui, |ui| for row in taglio_text::variables::preview(&resolve::VariableContext { sources: v.clone(), now, offset: 0 }, &list, 8) {
-            for c in row {
-                match c { Ok(t) => { ui.label(t); } Err(e) => { ui.colored_label(theme::DANGER, e.to_string()); } }
+        egui::Grid::new("vars-preview").striped(true).show(ui, |ui| {
+            for row in taglio_text::variables::preview(&resolve::VariableContext { sources: v.clone(), now, offset: 0 }, &list, 8) {
+                for c in row {
+                    match c {
+                        Ok(t) => {
+                            ui.label(t);
+                        }
+                        Err(e) => {
+                            ui.colored_label(theme::DANGER, e.to_string());
+                        }
+                    }
+                }
+                ui.end_row();
             }
-            ui.end_row();
         });
     }
     if v != p.variables {
-        a.edit_key("Variable text", "vars", |p, _| { p.variables = v; Ok(()) });
+        a.edit_key("Variable text", "vars", |p, _| {
+            p.variables = v;
+            Ok(())
+        });
     }
 }
 fn optimization(a: &mut App, ui: &mut Ui) {
     let old = a.editor.project().optimization.clone();
     let mut o = old.clone();
     ui.label(tr("order-by", "Order by"));
-    let name = |r: OrderRule| match r { OrderRule::Operation => tr("operation", "Operation"), OrderRule::Group => tr("group", "Group"), OrderRule::Priority => tr("priority", "Priority") };
+    let name = |r: OrderRule| match r {
+        OrderRule::Operation => tr("operation", "Operation"),
+        OrderRule::Group => tr("group", "Group"),
+        OrderRule::Priority => tr("priority", "Priority"),
+    };
     let mut act = None;
     for (i, r) in o.order.iter().enumerate() {
         ui.horizontal(|ui| {
@@ -1321,13 +1593,17 @@ fn optimization(a: &mut App, ui: &mut Ui) {
         });
     }
     match act {
-        Some((i, true)) => { o.order.remove(i); }
+        Some((i, true)) => {
+            o.order.remove(i);
+        }
         Some((i, false)) => o.order.swap(i, i - 1),
         None => {}
     }
-    ui.horizontal(|ui| for r in [OrderRule::Operation, OrderRule::Group, OrderRule::Priority] {
-        if !o.order.contains(&r) && ui.small_button(format!("+ {}", name(r))).clicked() {
-            o.order.push(r);
+    ui.horizontal(|ui| {
+        for r in [OrderRule::Operation, OrderRule::Group, OrderRule::Priority] {
+            if !o.order.contains(&r) && ui.small_button(format!("+ {}", name(r))).clicked() {
+                o.order.push(r);
+            }
         }
     });
     ui.checkbox(&mut o.inner_first, tr("inner-first", "Inner contours first"));
@@ -1349,12 +1625,18 @@ fn optimization(a: &mut App, ui: &mut Ui) {
         let mut h = a.editor.project().material_height;
         ui.label(tr("material-height", "Material height"));
         if Num::new(&mut h).range(0.0, 1000.0).suffix("mm").show(ui).changed() {
-            a.edit_key("Material height", "height", |p, _| { p.material_height = h; Ok(()) });
+            a.edit_key("Material height", "height", |p, _| {
+                p.material_height = h;
+                Ok(())
+            });
         }
         ui.end_row();
     });
     if o != old {
-        a.edit_key("Cut order", "opt", |p, _| { p.optimization = o; Ok(()) });
+        a.edit_key("Cut order", "opt", |p, _| {
+            p.optimization = o;
+            Ok(())
+        });
     }
 }
 fn rotary(a: &mut App, ui: &mut Ui) {
@@ -1369,9 +1651,17 @@ fn rotary(a: &mut App, ui: &mut Ui) {
         });
         ui.end_row();
         ui.label(tr("feeder-axis-name", "Axis"));
-        ui.horizontal(|ui| for x in [Axis::X, Axis::Y, Axis::Z, Axis::A] { ui.selectable_value(&mut r.axis, x, format!("{x:?}")); });
+        ui.horizontal(|ui| {
+            for x in [Axis::X, Axis::Y, Axis::Z, Axis::A] {
+                ui.selectable_value(&mut r.axis, x, format!("{x:?}"));
+            }
+        });
         ui.end_row();
-        for (key, en, v) in [("object-diameter", "Object diameter", &mut r.object_diameter), ("roller-diameter", "Roller diameter", &mut r.roller_diameter), ("units-turn", "Axis distance per turn", &mut r.units_per_turn)] {
+        for (key, en, v) in [
+            ("object-diameter", "Object diameter", &mut r.object_diameter),
+            ("roller-diameter", "Roller diameter", &mut r.roller_diameter),
+            ("units-turn", "Axis distance per turn", &mut r.units_per_turn),
+        ] {
             ui.label(tr(key, en));
             Num::new(v).range(0.1, 100_000.0).suffix("mm").named(en).show(ui);
             ui.end_row();
@@ -1409,59 +1699,99 @@ fn rotary(a: &mut App, ui: &mut Ui) {
     });
     if r.enabled {
         for d in taglio_production::rotary::validate(&r, a.editor.project().workspace.1) {
-            ui.colored_label(if d.severity == plan::Severity::Error { theme::DANGER } else { theme::WARN }, format!("{} {}", d.message, d.remedy));
+            ui.colored_label(
+                if d.severity == plan::Severity::Error { theme::DANGER } else { theme::WARN },
+                format!("{} {}", crate::messages::localize(&d.message), crate::messages::localize(&d.remedy)),
+            );
         }
         ui.weak(tr("rotary-warning", "Do not home the machine while the rotary is connected in place of an axis."));
         ui.horizontal(|ui| {
             let why = crate::machine::why_not_ready(a);
             let one = r.units_per_turn;
-            if ui.add_enabled(why.is_none(), egui::Button::new(tr("rotary-test", "Turn once and back"))).on_disabled_hover_text(why.unwrap_or_default()).on_hover_text(tr("rotary-test-hint", "The object must return to the same place")).clicked() {
+            if ui
+                .add_enabled(why.is_none(), egui::Button::new(tr("rotary-test", "Turn once and back")))
+                .on_disabled_hover_text(why.unwrap_or_default())
+                .on_hover_text(tr("rotary-test-hint", "The object must return to the same place"))
+                .clicked()
+            {
                 crate::production::rotary_test(a, r.axis, one);
             }
             commands::item(a, ui, "taper");
         });
     }
     if r != old {
-        a.edit_key("Rotary", "rotary", |p, _| { p.rotary = r; Ok(()) });
+        a.edit_key("Rotary", "rotary", |p, _| {
+            p.rotary = r;
+            Ok(())
+        });
     }
 }
 fn print_cut(a: &mut App, ui: &mut Ui) {
     let old = a.editor.project().print_and_cut.clone();
     let mut p = old.clone();
-    ui.label(tr("pc-text", "Print the design with two marks. Then point the laser at each mark: the cut is moved and turned to fit the print."));
+    ui.label(tr(
+        "pc-text",
+        "Print the design with two marks. Then point the laser at each mark: the cut is moved and turned to fit the print.",
+    ));
     ui.checkbox(&mut p.enabled, tr("pc-on", "Align the job with the marks"));
     ui.checkbox(&mut p.allow_scaling, tr("pc-scale", "Also correct the size"));
     let c = a.editor.selection().iter().copied().collect::<Vec<_>>();
     let center = a.scene.bounds(c).map(|b| b.center());
     let laser = a.machine.position_xy().filter(|x| x.1).map(|x| a.device().to_machine().inverse() * x.0);
     let show = |p: Option<Point>| p.map_or("—".into(), |p| format!("{:.2}, {:.2}", p.x, p.y));
-    egui::Grid::new("pc").num_columns(4).striped(true).show(ui, |ui| for i in 0..2 {
-        ui.strong(format!("{} {}", tr("pc-mark", "Mark"), i + 1));
-        ui.label(show(p.design_targets[i]));
-        if ui.add_enabled(center.is_some(), egui::Button::new(tr("pc-design", "Selected shape"))).on_disabled_hover_text(tr("pc-select", "Select the mark in the design first")).clicked() {
-            p.design_targets[i] = center;
+    egui::Grid::new("pc").num_columns(4).striped(true).show(ui, |ui| {
+        for i in 0..2 {
+            ui.strong(format!("{} {}", tr("pc-mark", "Mark"), i + 1));
+            ui.label(show(p.design_targets[i]));
+            if ui
+                .add_enabled(center.is_some(), egui::Button::new(tr("pc-design", "Selected shape")))
+                .on_disabled_hover_text(tr("pc-select", "Select the mark in the design first"))
+                .clicked()
+            {
+                p.design_targets[i] = center;
+            }
+            ui.end_row();
+            ui.label("");
+            ui.label(show(p.machine_targets[i]));
+            if ui
+                .add_enabled(laser.is_some(), egui::Button::new(tr("pc-laser", "Laser is on the mark")))
+                .on_disabled_hover_text(tr("why-connect", "Connect to a machine first"))
+                .clicked()
+            {
+                p.machine_targets[i] = laser;
+            }
+            ui.end_row();
         }
-        ui.end_row();
-        ui.label("");
-        ui.label(show(p.machine_targets[i]));
-        if ui.add_enabled(laser.is_some(), egui::Button::new(tr("pc-laser", "Laser is on the mark"))).on_disabled_hover_text(tr("why-connect", "Connect to a machine first")).clicked() {
-            p.machine_targets[i] = laser;
-        }
-        ui.end_row();
     });
     if p.design_targets.iter().chain(&p.machine_targets).all(Option::is_some) {
         match taglio_camera::print_and_cut::print_and_cut(&p, &Default::default()) {
             Ok(f) => {
-                ui.colored_label(theme::SAFE, format!("{} {:.2}°, {} {:.2} %, {} {:.2} mm", tr("pc-turned", "Turned"), f.rotation_deg, tr("pc-size", "size"), f.measured_scale * 100.0, tr("pc-rest", "difference"), f.residual_mm));
+                ui.colored_label(
+                    theme::SAFE,
+                    format!(
+                        "{} {:.2}°, {} {:.2} %, {} {:.2} mm",
+                        tr("pc-turned", "Turned"),
+                        f.rotation_deg,
+                        tr("pc-size", "size"),
+                        f.measured_scale * 100.0,
+                        tr("pc-rest", "difference"),
+                        f.residual_mm
+                    ),
+                );
             }
-            Err(e) => { ui.colored_label(theme::DANGER, e.to_string()); }
+            Err(e) => {
+                ui.colored_label(theme::DANGER, e.to_string());
+            }
         }
     }
     if ui.button(tr("clear", "Clear")).clicked() {
         p = PrintAndCut { allow_scaling: p.allow_scaling, ..Default::default() };
     }
     if p != old {
-        a.edit_key("Print and cut", "pc", |q, _| { q.print_and_cut = p; Ok(()) });
+        a.edit_key("Print and cut", "pc", |q, _| {
+            q.print_and_cut = p;
+            Ok(())
+        });
     }
 }
 #[cfg(test)]

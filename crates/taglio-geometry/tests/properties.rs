@@ -4,13 +4,19 @@ fn pt() -> impl Strategy<Value = Point> {
     (-1e3..1e3f64, -1e3..1e3f64).prop_map(Point::from)
 }
 fn seg() -> impl Strategy<Value = Segment> {
-    prop_oneof![Just(Segment::Line), (-1.5..1.5f64).prop_map(|bulge| Segment::Arc { bulge }), (pt(), pt()).prop_map(|(c1, c2)| Segment::Cubic { c1, c2 })]
+    prop_oneof![
+        Just(Segment::Line),
+        (-1.5..1.5f64).prop_map(|bulge| Segment::Arc { bulge }),
+        (pt(), pt()).prop_map(|(c1, c2)| Segment::Cubic { c1, c2 })
+    ]
 }
 fn path() -> impl Strategy<Value = PathData> {
     (prop::collection::vec((pt(), seg()), 2..12), any::<bool>()).prop_map(|(v, closed)| {
         let mut c = Contour { closed, ..Default::default() };
         v.into_iter().for_each(|(p, s)| c.push(p, s));
-        if !closed { c.nodes.last_mut().unwrap().seg = Segment::Line; }
+        if !closed {
+            c.nodes.last_mut().unwrap().seg = Segment::Line;
+        }
         PathData { contours: vec![c] }
     })
 }
@@ -60,7 +66,13 @@ proptest! {
 }
 #[test]
 fn degenerate_inputs_do_not_panic() {
-    let dot = PathData { contours: vec![Contour::from_points([Point::ZERO, Point::ZERO], true), Contour::from_points([Point::ZERO], false), Contour::default()] };
+    let dot = PathData {
+        contours: vec![
+            Contour::from_points([Point::ZERO, Point::ZERO], true),
+            Contour::from_points([Point::ZERO], false),
+            Contour::default(),
+        ],
+    };
     let _ = (dot.bounds(), dot.length(), dot.flatten(0.1), dot.to_bez(), dot.nearest(Point::ZERO));
     let huge = PathData::rect(Rect::new(-1e6, -1e6, 1e6, 1e6), 1e5);
     assert!(huge.contours[0].signed_area() > 3.9e12);
@@ -75,6 +87,35 @@ fn flattening_an_inflected_curve_stays_finite() {
         s.flatten_into(a, b, tol, &mut v);
         assert!(v.iter().all(|p| p.is_finite()) && *v.last().unwrap() == b);
     }
+}
+#[test]
+fn nearest_point_on_a_straight_arc() {
+    let mut c = Contour::default();
+    c.push(Point::ZERO, Segment::Arc { bulge: 0.0 });
+    c.push(Point::new(10.0, 0.0), Segment::Line);
+    let n = c.nearest(Point::new(7.0, 1.0)).unwrap();
+    assert!(n.2.distance(Point::new(7.0, 0.0)) < 1e-9);
+}
+#[test]
+fn many_loose_lines_join_quickly() {
+    let n = 100_000;
+    let at = |i: usize| Point::new((i % 1000) as f64, (i / 1000) as f64 * 2.0 + if i % 1000 == 0 { 0.5 } else { 0.0 });
+    let mut p =
+        PathData {
+            contours: (0..n)
+                .map(|i| {
+                    if i % 3 == 0 {
+                        Contour::from_points([at(i + 1), at(i)], false)
+                    } else {
+                        Contour::from_points([at(i), at(i + 1)], false)
+                    }
+                })
+                .collect(),
+        };
+    let t = std::time::Instant::now();
+    assert_eq!(taglio_geometry::hygiene::auto_join(&mut p, 0.01), n - 1);
+    assert!(p.contours.len() == 1 && p.contours[0].nodes.len() == n + 1);
+    assert!(t.elapsed().as_secs() < 10, "{:?}", t.elapsed());
 }
 proptest! {
     #[test]

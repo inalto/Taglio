@@ -1,0 +1,21 @@
+; Original Taglio fixture
+G21 G90 (millimetres, absolute)
+G0 X10 Y10
+M4 S500
+G1 X30 F1200
+G1 Y20
+G3 X20 Y30 I-10 J0
+G1 X10
+Y10
+G0 X50 Y50 S0
+G1 X60 S250 F600
+G91
+G2 X5 Y-5 R5
+G90
+M5
+G0 Z5
+M8
+M117 hello
+G1 X0 Y0
+M2
+G1 X500

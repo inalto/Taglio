@@ -14,8 +14,13 @@ pub enum Segment {
     #[default]
     Line,
     /// Circular arc; bulge = tan(sweep / 4), positive is counter-clockwise.
-    Arc { bulge: f64 },
-    Cubic { c1: Point, c2: Point },
+    Arc {
+        bulge: f64,
+    },
+    Cubic {
+        c1: Point,
+        c2: Point,
+    },
 }
 
 #[derive(Debug, Clone, Copy, PartialEq, Serialize, Deserialize)]
@@ -134,7 +139,9 @@ impl Segment {
             Segment::Cubic { c1, c2 } => {
                 // Equal parameter steps, whose chord error is bounded by the second differences. Libraries
                 // that place points by curvature divide by zero on some curves with inflections.
-                let bend = (a.to_vec2() - c1.to_vec2() * 2.0 + c2.to_vec2()).hypot().max((c1.to_vec2() - c2.to_vec2() * 2.0 + b.to_vec2()).hypot());
+                let bend = (a.to_vec2() - c1.to_vec2() * 2.0 + c2.to_vec2())
+                    .hypot()
+                    .max((c1.to_vec2() - c2.to_vec2() * 2.0 + b.to_vec2()).hypot());
                 let n = (0.75 * bend / tol.max(1e-9)).sqrt().ceil().clamp(1.0, 100_000.0) as usize;
                 out.extend((1..n).map(|i| self.eval(a, b, i as f64 / n as f64)));
                 out.push(b);
@@ -251,7 +258,13 @@ impl Contour {
         // After reversal node j is old node n-1-j; its outgoing segment is the old one arriving there.
         for j in 0..n {
             let old = n - 1 - j;
-            self.nodes[j].seg = if old > 0 { segs[old - 1] } else if self.closed { segs[n - 1] } else { Segment::Line };
+            self.nodes[j].seg = if old > 0 {
+                segs[old - 1]
+            } else if self.closed {
+                segs[n - 1]
+            } else {
+                Segment::Line
+            };
         }
         if self.closed {
             // Keep the same start node.
@@ -274,8 +287,8 @@ impl Contour {
         let c = m.as_coeffs();
         let det = c[0] * c[3] - c[1] * c[2];
         let scale = c[0].hypot(c[1]).max(c[2].hypot(c[3])).max(1e-300);
-        let similar = (c[0].hypot(c[1]) - c[2].hypot(c[3])).abs() < 1e-9 * scale
-            && (c[0] * c[2] + c[1] * c[3]).abs() < 1e-9 * scale * scale;
+        let similar =
+            (c[0].hypot(c[1]) - c[2].hypot(c[3])).abs() < 1e-9 * scale && (c[0] * c[2] + c[1] * c[3]).abs() < 1e-9 * scale * scale;
         if !similar && self.nodes.iter().any(|n| matches!(n.seg, Segment::Arc { .. })) {
             self.arcs_to_cubics();
         }
@@ -330,18 +343,21 @@ impl Contour {
             let t = match s {
                 Segment::Line => kurbo::Line::new(a, b).nearest(q, 1e-9).t,
                 Segment::Cubic { c1, c2 } => CubicBez::new(a, c1, c2, b).nearest(q, 1e-6).t,
-                Segment::Arc { bulge } => arc_params(a, b, bulge).map_or(0.0, |(c, _, a0, sw)| {
-                    let tau = std::f64::consts::TAU;
-                    let ang = (q - c).atan2();
-                    let d = if sw > 0.0 { (ang - a0).rem_euclid(tau) } else { (a0 - ang).rem_euclid(tau) };
-                    if d <= sw.abs() {
-                        d / sw.abs()
-                    } else if q.distance(a) < q.distance(b) {
-                        0.0
-                    } else {
-                        1.0
-                    }
-                }),
+                Segment::Arc { bulge } => arc_params(a, b, bulge).map_or_else(
+                    || kurbo::Line::new(a, b).nearest(q, 1e-9).t,
+                    |(c, _, a0, sw)| {
+                        let tau = std::f64::consts::TAU;
+                        let ang = (q - c).atan2();
+                        let d = if sw > 0.0 { (ang - a0).rem_euclid(tau) } else { (a0 - ang).rem_euclid(tau) };
+                        if d <= sw.abs() {
+                            d / sw.abs()
+                        } else if q.distance(a) < q.distance(b) {
+                            0.0
+                        } else {
+                            1.0
+                        }
+                    },
+                ),
             };
             let p = s.eval(a, b, t);
             let d = p.distance(q);
@@ -433,10 +449,14 @@ impl PathData {
         }
         let arc = Segment::Arc { bulge: (std::f64::consts::PI / 8.0).tan() };
         let pts = [
-            ((x0 + rad, y0), Segment::Line), ((x1 - rad, y0), arc),
-            ((x1, y0 + rad), Segment::Line), ((x1, y1 - rad), arc),
-            ((x1 - rad, y1), Segment::Line), ((x0 + rad, y1), arc),
-            ((x0, y1 - rad), Segment::Line), ((x0, y0 + rad), arc),
+            ((x0 + rad, y0), Segment::Line),
+            ((x1 - rad, y0), arc),
+            ((x1, y0 + rad), Segment::Line),
+            ((x1, y1 - rad), arc),
+            ((x1 - rad, y1), Segment::Line),
+            ((x0 + rad, y1), arc),
+            ((x0, y1 - rad), Segment::Line),
+            ((x0, y0 + rad), arc),
         ];
         let mut c = Contour { closed: true, ..Default::default() };
         for (p, s) in pts {
@@ -462,9 +482,8 @@ impl PathData {
         if !(3..=1000).contains(&sides) {
             return Err(GeometryError::Invalid(format!("a polygon needs 3 to 1000 sides, got {sides}")));
         }
-        let pts = (0..sides).map(|i| {
-            center + Vec2::from_angle(std::f64::consts::FRAC_PI_2 + std::f64::consts::TAU * i as f64 / sides as f64) * radius
-        });
+        let pts = (0..sides)
+            .map(|i| center + Vec2::from_angle(std::f64::consts::FRAC_PI_2 + std::f64::consts::TAU * i as f64 / sides as f64) * radius);
         Ok(Self { contours: vec![Contour::from_points(pts, true)] })
     }
     pub fn from_bez(b: &BezPath) -> Self {

@@ -48,10 +48,24 @@ pub enum Connection {
     #[default]
     Offline,
     Simulator,
-    Serial { port: String, baud: u32, dtr: bool, flow_control: bool },
-    Tcp { host: String, port: u16 },
-    Udp { host: String, port: u16, local_port: u16 },
-    Http { url: String },
+    Serial {
+        port: String,
+        baud: u32,
+        dtr: bool,
+        flow_control: bool,
+    },
+    Tcp {
+        host: String,
+        port: u16,
+    },
+    Udp {
+        host: String,
+        port: u16,
+        local_port: u16,
+    },
+    Http {
+        url: String,
+    },
 }
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Default, Serialize, Deserialize)]
 pub enum TransferMode {
@@ -111,9 +125,23 @@ pub struct Macro {
 impl Default for DeviceProfile {
     fn default() -> Self {
         Self {
-            id: DeviceId::new(), name: "Design only".into(), adapter: "offline".into(), width: 400.0, height: 400.0, origin: OriginCorner::BottomLeft,
-            capabilities: BTreeSet::new(), connection: Connection::Offline, transfer: TransferMode::Buffered, buffer_size: 127, limits: Default::default(),
-            power_scale: 1000.0, home_on_connect: false, pointer_offset: (0.0, 0.0), options: BTreeMap::new(), macros: vec![], camera: None,
+            id: DeviceId::new(),
+            name: "Design only".into(),
+            adapter: "offline".into(),
+            width: 400.0,
+            height: 400.0,
+            origin: OriginCorner::BottomLeft,
+            capabilities: BTreeSet::new(),
+            connection: Connection::Offline,
+            transfer: TransferMode::Buffered,
+            buffer_size: 127,
+            limits: Default::default(),
+            power_scale: 1000.0,
+            home_on_connect: false,
+            pointer_offset: (0.0, 0.0),
+            options: BTreeMap::new(),
+            macros: vec![],
+            camera: None,
         }
     }
 }

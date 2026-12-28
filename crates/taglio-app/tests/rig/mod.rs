@@ -76,7 +76,15 @@ impl Rig {
     pub fn start_job(&mut self, p: &ToolpathPlan, project: &Project, job: ControllerJob) {
         self.until("position", |r| r.e.snapshot().position.is_some());
         let s = self.e.snapshot();
-        let t = confirm_start(&StartRequest { job: &job, plan: p, current_project_hash: &project.plan_hash(), device: &self.device, session: &s, checklist_done: true }).unwrap();
+        let t = confirm_start(&StartRequest {
+            job: &job,
+            plan: p,
+            current_project_hash: &project.plan_hash(),
+            device: &self.device,
+            session: &s,
+            checklist_done: true,
+        })
+        .unwrap();
         self.e.handle(Command::StartJob(Box::new(job), t)).unwrap();
     }
     pub fn outcome(&self) -> Option<&JobOutcome> {

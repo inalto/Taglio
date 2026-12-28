@@ -64,8 +64,16 @@ impl Scene {
             let lines = path.flatten(0.02);
             let bounds = path.bounds().unwrap_or(Rect::from_points(l.transform * Point::ZERO, l.transform * Point::ZERO));
             leaves.push(SceneLeaf {
-                id: l.shape.id, operation: l.shape.operation, transform: l.transform, path, lines, bounds, fill: Default::default(),
-                raster: l.shape.is_raster().then(|| l.shape.kind.clone()), locked: l.locked, error,
+                id: l.shape.id,
+                operation: l.shape.operation,
+                transform: l.transform,
+                path,
+                lines,
+                bounds,
+                fill: Default::default(),
+                raster: l.shape.is_raster().then(|| l.shape.kind.clone()),
+                locked: l.locked,
+                error,
             });
         });
         SceneShape { source: s.clone(), vars, bounds: union_bounds(leaves.iter().map(|l| Some(l.bounds))), leaves }
@@ -80,16 +88,32 @@ impl Scene {
     pub fn hit(&self, p: &Project, q: Point, tol: f64, filled: impl Fn(Option<OperationId>) -> bool) -> Option<ShapeId> {
         let vis = |s: &&Arc<Shape>| s.visible && !s.locked;
         let near = |l: &SceneLeaf| l.bounds.inflate(tol, tol).contains(q);
-        let edge = p.shapes.iter().rev().filter(vis).find(|s| self.get(s.id).is_some_and(|x| x.leaves.iter().any(|l| near(l) && l.lines.iter().any(|pl| pl.edges().any(|(a, b)| seg_dist(q, a, b) <= tol)))));
-        edge.or_else(|| p.shapes.iter().rev().filter(vis).find(|s| self.get(s.id).is_some_and(|x| x.leaves.iter().any(|l| near(l) && (l.raster.is_some() || filled(l.operation)) && l.path.contains(q, 0.05))))).map(|s| s.id)
+        let edge = p.shapes.iter().rev().filter(vis).find(|s| {
+            self.get(s.id).is_some_and(|x| {
+                x.leaves.iter().any(|l| near(l) && l.lines.iter().any(|pl| pl.edges().any(|(a, b)| seg_dist(q, a, b) <= tol)))
+            })
+        });
+        edge.or_else(|| {
+            p.shapes.iter().rev().filter(vis).find(|s| {
+                self.get(s.id).is_some_and(|x| {
+                    x.leaves.iter().any(|l| near(l) && (l.raster.is_some() || filled(l.operation)) && l.path.contains(q, 0.05))
+                })
+            })
+        })
+        .map(|s| s.id)
     }
     /// Shapes inside (or, with `crossing`, touching) a rectangle.
     pub fn in_rect(&self, p: &Project, r: Rect, crossing: bool) -> Vec<ShapeId> {
-        p.shapes.iter().filter(|s| s.visible && !s.locked).filter(|s| {
-            let Some(b) = self.get(s.id).and_then(|x| x.bounds.map(|b| (b, x))) else { return false };
-            let inside = b.0.x0 >= r.x0 && b.0.x1 <= r.x1 && b.0.y0 >= r.y0 && b.0.y1 <= r.y1;
-            inside || (crossing && b.1.leaves.iter().any(|l| l.lines.iter().any(|pl| pl.edges().any(|(a, c)| seg_rect(a, c, r)))))
-        }).map(|s| s.id).collect()
+        p.shapes
+            .iter()
+            .filter(|s| s.visible && !s.locked)
+            .filter(|s| {
+                let Some(b) = self.get(s.id).and_then(|x| x.bounds.map(|b| (b, x))) else { return false };
+                let inside = b.0.x0 >= r.x0 && b.0.x1 <= r.x1 && b.0.y0 >= r.y0 && b.0.y1 <= r.y1;
+                inside || (crossing && b.1.leaves.iter().any(|l| l.lines.iter().any(|pl| pl.edges().any(|(a, c)| seg_rect(a, c, r)))))
+            })
+            .map(|s| s.id)
+            .collect()
     }
     /// Nodes, midpoints and centres near a point, for snapping.
     pub fn snap(&self, q: Point, tol: f64, skip: &Selection) -> Option<Point> {
@@ -126,11 +150,17 @@ impl SceneLeaf {
             let f = |p: &Point| point((p.x - o.x) as f32, (p.y - o.y) as f32);
             for l in self.lines.iter().filter(|l| l.closed && l.pts.len() > 2) {
                 b.begin(f(&l.pts[0]));
-                l.pts[1..].iter().for_each(|p| { b.line_to(f(p)); });
+                l.pts[1..].iter().for_each(|p| {
+                    b.line_to(f(p));
+                });
                 b.end(true);
             }
             let mut out: VertexBuffers<[f32; 2], u32> = VertexBuffers::new();
-            let ok = FillTessellator::new().tessellate_path(&b.build(), &FillOptions::even_odd().with_tolerance(0.02), &mut BuffersBuilder::new(&mut out, |v: FillVertex| v.position().to_array()));
+            let ok = FillTessellator::new().tessellate_path(
+                &b.build(),
+                &FillOptions::even_odd().with_tolerance(0.02),
+                &mut BuffersBuilder::new(&mut out, |v: FillVertex| v.position().to_array()),
+            );
             if ok.is_ok() { (out.vertices, out.indices) } else { (vec![], vec![]) }
         })
     }

@@ -1,0 +1,798 @@
+{
+  "label": "SIMULATOR",
+  "problems": [],
+  "moves": [
+    {
+      "from": {
+        "x": 0.0,
+        "y": 0.0
+      },
+      "to": {
+        "x": 41.107,
+        "y": 34.421
+      },
+      "power": 0.0,
+      "speed": 150.0,
+      "z": 0.0,
+      "air": false,
+      "rapid": true,
+      "arc_center": null,
+      "ccw": false,
+      "dwell_ms": null
+    },
+    {
+      "from": {
+        "x": 41.107,
+        "y": 34.421
+      },
+      "to": {
+        "x": 43.0,
+        "y": 33.8
+      },
+      "power": 50.0,
+      "speed": 40.0,
+      "z": 0.0,
+      "air": false,
+      "rapid": false,
+      "arc_center": {
+        "x": 43.001,
+        "y": 37.0
+      },
+      "ccw": true,
+      "dwell_ms": null
+    },
+    {
+      "from": {
+        "x": 43.0,
+        "y": 33.8
+      },
+      "to": {
+        "x": 57.0,
+        "y": 33.8
+      },
+      "power": 50.0,
+      "speed": 40.0,
+      "z": 0.0,
+      "air": false,
+      "rapid": false,
+      "arc_center": null,
+      "ccw": false,
+      "dwell_ms": null
+    },
+    {
+      "from": {
+        "x": 57.0,
+        "y": 33.8
+      },
+      "to": {
+        "x": 59.273,
+        "y": 34.749
+      },
+      "power": 50.0,
+      "speed": 40.0,
+      "z": 0.0,
+      "air": false,
+      "rapid": false,
+      "arc_center": {
+        "x": 56.99,
+        "y": 37.022
+      },
+      "ccw": true,
+      "dwell_ms": null
+    },
+    {
+      "from": {
+        "x": 59.273,
+        "y": 34.749
+      },
+      "to": {
+        "x": 60.2,
+        "y": 37.0
+      },
+      "power": 50.0,
+      "speed": 40.0,
+      "z": 0.0,
+      "air": false,
+      "rapid": false,
+      "arc_center": {
+        "x": 57.0,
+        "y": 37.001000000000005
+      },
+      "ccw": true,
+      "dwell_ms": null
+    },
+    {
+      "from": {
+        "x": 60.2,
+        "y": 37.0
+      },
+      "to": {
+        "x": 60.2,
+        "y": 43.0
+      },
+      "power": 50.0,
+      "speed": 40.0,
+      "z": 0.0,
+      "air": false,
+      "rapid": false,
+      "arc_center": null,
+      "ccw": false,
+      "dwell_ms": null
+    },
+    {
+      "from": {
+        "x": 60.2,
+        "y": 43.0
+      },
+      "to": {
+        "x": 59.251,
+        "y": 45.273
+      },
+      "power": 50.0,
+      "speed": 40.0,
+      "z": 0.0,
+      "air": false,
+      "rapid": false,
+      "arc_center": {
+        "x": 56.978,
+        "y": 42.99
+      },
+      "ccw": true,
+      "dwell_ms": null
+    },
+    {
+      "from": {
+        "x": 59.251,
+        "y": 45.273
+      },
+      "to": {
+        "x": 57.0,
+        "y": 46.2
+      },
+      "power": 50.0,
+      "speed": 40.0,
+      "z": 0.0,
+      "air": false,
+      "rapid": false,
+      "arc_center": {
+        "x": 56.998999999999995,
+        "y": 43.0
+      },
+      "ccw": true,
+      "dwell_ms": null
+    },
+    {
+      "from": {
+        "x": 57.0,
+        "y": 46.2
+      },
+      "to": {
+        "x": 43.0,
+        "y": 46.2
+      },
+      "power": 50.0,
+      "speed": 40.0,
+      "z": 0.0,
+      "air": false,
+      "rapid": false,
+      "arc_center": null,
+      "ccw": false,
+      "dwell_ms": null
+    },
+    {
+      "from": {
+        "x": 43.0,
+        "y": 46.2
+      },
+      "to": {
+        "x": 40.727,
+        "y": 45.251
+      },
+      "power": 50.0,
+      "speed": 40.0,
+      "z": 0.0,
+      "air": false,
+      "rapid": false,
+      "arc_center": {
+        "x": 43.01,
+        "y": 42.978
+      },
+      "ccw": true,
+      "dwell_ms": null
+    },
+    {
+      "from": {
+        "x": 40.727,
+        "y": 45.251
+      },
+      "to": {
+        "x": 39.8,
+        "y": 43.0
+      },
+      "power": 50.0,
+      "speed": 40.0,
+      "z": 0.0,
+      "air": false,
+      "rapid": false,
+      "arc_center": {
+        "x": 43.0,
+        "y": 42.998999999999995
+      },
+      "ccw": true,
+      "dwell_ms": null
+    },
+    {
+      "from": {
+        "x": 39.8,
+        "y": 43.0
+      },
+      "to": {
+        "x": 39.8,
+        "y": 37.0
+      },
+      "power": 50.0,
+      "speed": 40.0,
+      "z": 0.0,
+      "air": false,
+      "rapid": false,
+      "arc_center": null,
+      "ccw": false,
+      "dwell_ms": null
+    },
+    {
+      "from": {
+        "x": 39.8,
+        "y": 37.0
+      },
+      "to": {
+        "x": 40.749,
+        "y": 34.727
+      },
+      "power": 50.0,
+      "speed": 40.0,
+      "z": 0.0,
+      "air": false,
+      "rapid": false,
+      "arc_center": {
+        "x": 43.022,
+        "y": 37.01
+      },
+      "ccw": true,
+      "dwell_ms": null
+    },
+    {
+      "from": {
+        "x": 40.749,
+        "y": 34.727
+      },
+      "to": {
+        "x": 41.107,
+        "y": 34.421
+      },
+      "power": 50.0,
+      "speed": 40.0,
+      "z": 0.0,
+      "air": false,
+      "rapid": false,
+      "arc_center": null,
+      "ccw": false,
+      "dwell_ms": null
+    },
+    {
+      "from": {
+        "x": 41.107,
+        "y": 34.421
+      },
+      "to": {
+        "x": 43.0,
+        "y": 33.8
+      },
+      "power": 50.0,
+      "speed": 40.0,
+      "z": 0.0,
+      "air": false,
+      "rapid": false,
+      "arc_center": {
+        "x": 43.001,
+        "y": 37.0
+      },
+      "ccw": true,
+      "dwell_ms": null
+    },
+    {
+      "from": {
+        "x": 43.0,
+        "y": 33.8
+      },
+      "to": {
+        "x": 57.0,
+        "y": 33.8
+      },
+      "power": 50.0,
+      "speed": 40.0,
+      "z": 0.0,
+      "air": false,
+      "rapid": false,
+      "arc_center": null,
+      "ccw": false,
+      "dwell_ms": null
+    },
+    {
+      "from": {
+        "x": 57.0,
+        "y": 33.8
+      },
+      "to": {
+        "x": 59.273,
+        "y": 34.749
+      },
+      "power": 50.0,
+      "speed": 40.0,
+      "z": 0.0,
+      "air": false,
+      "rapid": false,
+      "arc_center": {
+        "x": 56.99,
+        "y": 37.022
+      },
+      "ccw": true,
+      "dwell_ms": null
+    },
+    {
+      "from": {
+        "x": 59.273,
+        "y": 34.749
+      },
+      "to": {
+        "x": 60.2,
+        "y": 37.0
+      },
+      "power": 50.0,
+      "speed": 40.0,
+      "z": 0.0,
+      "air": false,
+      "rapid": false,
+      "arc_center": {
+        "x": 57.0,
+        "y": 37.001000000000005
+      },
+      "ccw": true,
+      "dwell_ms": null
+    },
+    {
+      "from": {
+        "x": 60.2,
+        "y": 37.0
+      },
+      "to": {
+        "x": 60.2,
+        "y": 43.0
+      },
+      "power": 50.0,
+      "speed": 40.0,
+      "z": 0.0,
+      "air": false,
+      "rapid": false,
+      "arc_center": null,
+      "ccw": false,
+      "dwell_ms": null
+    },
+    {
+      "from": {
+        "x": 60.2,
+        "y": 43.0
+      },
+      "to": {
+        "x": 59.251,
+        "y": 45.273
+      },
+      "power": 50.0,
+      "speed": 40.0,
+      "z": 0.0,
+      "air": false,
+      "rapid": false,
+      "arc_center": {
+        "x": 56.978,
+        "y": 42.99
+      },
+      "ccw": true,
+      "dwell_ms": null
+    },
+    {
+      "from": {
+        "x": 59.251,
+        "y": 45.273
+      },
+      "to": {
+        "x": 57.0,
+        "y": 46.2
+      },
+      "power": 50.0,
+      "speed": 40.0,
+      "z": 0.0,
+      "air": false,
+      "rapid": false,
+      "arc_center": {
+        "x": 56.998999999999995,
+        "y": 43.0
+      },
+      "ccw": true,
+      "dwell_ms": null
+    },
+    {
+      "from": {
+        "x": 57.0,
+        "y": 46.2
+      },
+      "to": {
+        "x": 43.0,
+        "y": 46.2
+      },
+      "power": 50.0,
+      "speed": 40.0,
+      "z": 0.0,
+      "air": false,
+      "rapid": false,
+      "arc_center": null,
+      "ccw": false,
+      "dwell_ms": null
+    },
+    {
+      "from": {
+        "x": 43.0,
+        "y": 46.2
+      },
+      "to": {
+        "x": 40.727,
+        "y": 45.251
+      },
+      "power": 50.0,
+      "speed": 40.0,
+      "z": 0.0,
+      "air": false,
+      "rapid": false,
+      "arc_center": {
+        "x": 43.01,
+        "y": 42.978
+      },
+      "ccw": true,
+      "dwell_ms": null
+    },
+    {
+      "from": {
+        "x": 40.727,
+        "y": 45.251
+      },
+      "to": {
+        "x": 39.8,
+        "y": 43.0
+      },
+      "power": 50.0,
+      "speed": 40.0,
+      "z": 0.0,
+      "air": false,
+      "rapid": false,
+      "arc_center": {
+        "x": 43.0,
+        "y": 42.998999999999995
+      },
+      "ccw": true,
+      "dwell_ms": null
+    },
+    {
+      "from": {
+        "x": 39.8,
+        "y": 43.0
+      },
+      "to": {
+        "x": 39.8,
+        "y": 37.0
+      },
+      "power": 50.0,
+      "speed": 40.0,
+      "z": 0.0,
+      "air": false,
+      "rapid": false,
+      "arc_center": null,
+      "ccw": false,
+      "dwell_ms": null
+    },
+    {
+      "from": {
+        "x": 39.8,
+        "y": 37.0
+      },
+      "to": {
+        "x": 40.749,
+        "y": 34.727
+      },
+      "power": 50.0,
+      "speed": 40.0,
+      "z": 0.0,
+      "air": false,
+      "rapid": false,
+      "arc_center": {
+        "x": 43.022,
+        "y": 37.01
+      },
+      "ccw": true,
+      "dwell_ms": null
+    },
+    {
+      "from": {
+        "x": 40.749,
+        "y": 34.727
+      },
+      "to": {
+        "x": 41.107,
+        "y": 34.421
+      },
+      "power": 50.0,
+      "speed": 40.0,
+      "z": 0.0,
+      "air": false,
+      "rapid": false,
+      "arc_center": null,
+      "ccw": false,
+      "dwell_ms": null
+    },
+    {
+      "from": {
+        "x": 41.107,
+        "y": 34.421
+      },
+      "to": {
+        "x": 43.0,
+        "y": 33.8
+      },
+      "power": 50.0,
+      "speed": 40.0,
+      "z": 0.0,
+      "air": false,
+      "rapid": false,
+      "arc_center": {
+        "x": 43.001,
+        "y": 37.0
+      },
+      "ccw": true,
+      "dwell_ms": null
+    },
+    {
+      "from": {
+        "x": 43.0,
+        "y": 33.8
+      },
+      "to": {
+        "x": 57.0,
+        "y": 33.8
+      },
+      "power": 50.0,
+      "speed": 40.0,
+      "z": 0.0,
+      "air": false,
+      "rapid": false,
+      "arc_center": null,
+      "ccw": false,
+      "dwell_ms": null
+    },
+    {
+      "from": {
+        "x": 57.0,
+        "y": 33.8
+      },
+      "to": {
+        "x": 59.273,
+        "y": 34.749
+      },
+      "power": 50.0,
+      "speed": 40.0,
+      "z": 0.0,
+      "air": false,
+      "rapid": false,
+      "arc_center": {
+        "x": 56.99,
+        "y": 37.022
+      },
+      "ccw": true,
+      "dwell_ms": null
+    },
+    {
+      "from": {
+        "x": 59.273,
+        "y": 34.749
+      },
+      "to": {
+        "x": 60.2,
+        "y": 37.0
+      },
+      "power": 50.0,
+      "speed": 40.0,
+      "z": 0.0,
+      "air": false,
+      "rapid": false,
+      "arc_center": {
+        "x": 57.0,
+        "y": 37.001000000000005
+      },
+      "ccw": true,
+      "dwell_ms": null
+    },
+    {
+      "from": {
+        "x": 60.2,
+        "y": 37.0
+      },
+      "to": {
+        "x": 60.2,
+        "y": 43.0
+      },
+      "power": 50.0,
+      "speed": 40.0,
+      "z": 0.0,
+      "air": false,
+      "rapid": false,
+      "arc_center": null,
+      "ccw": false,
+      "dwell_ms": null
+    },
+    {
+      "from": {
+        "x": 60.2,
+        "y": 43.0
+      },
+      "to": {
+        "x": 59.251,
+        "y": 45.273
+      },
+      "power": 50.0,
+      "speed": 40.0,
+      "z": 0.0,
+      "air": false,
+      "rapid": false,
+      "arc_center": {
+        "x": 56.978,
+        "y": 42.99
+      },
+      "ccw": true,
+      "dwell_ms": null
+    },
+    {
+      "from": {
+        "x": 59.251,
+        "y": 45.273
+      },
+      "to": {
+        "x": 57.0,
+        "y": 46.2
+      },
+      "power": 50.0,
+      "speed": 40.0,
+      "z": 0.0,
+      "air": false,
+      "rapid": false,
+      "arc_center": {
+        "x": 56.998999999999995,
+        "y": 43.0
+      },
+      "ccw": true,
+      "dwell_ms": null
+    },
+    {
+      "from": {
+        "x": 57.0,
+        "y": 46.2
+      },
+      "to": {
+        "x": 43.0,
+        "y": 46.2
+      },
+      "power": 50.0,
+      "speed": 40.0,
+      "z": 0.0,
+      "air": false,
+      "rapid": false,
+      "arc_center": null,
+      "ccw": false,
+      "dwell_ms": null
+    },
+    {
+      "from": {
+        "x": 43.0,
+        "y": 46.2
+      },
+      "to": {
+        "x": 40.727,
+        "y": 45.251
+      },
+      "power": 50.0,
+      "speed": 40.0,
+      "z": 0.0,
+      "air": false,
+      "rapid": false,
+      "arc_center": {
+        "x": 43.01,
+        "y": 42.978
+      },
+      "ccw": true,
+      "dwell_ms": null
+    },
+    {
+      "from": {
+        "x": 40.727,
+        "y": 45.251
+      },
+      "to": {
+        "x": 39.8,
+        "y": 43.0
+      },
+      "power": 50.0,
+      "speed": 40.0,
+      "z": 0.0,
+      "air": false,
+      "rapid": false,
+      "arc_center": {
+        "x": 43.0,
+        "y": 42.998999999999995
+      },
+      "ccw": true,
+      "dwell_ms": null
+    },
+    {
+      "from": {
+        "x": 39.8,
+        "y": 43.0
+      },
+      "to": {
+        "x": 39.8,
+        "y": 37.0
+      },
+      "power": 50.0,
+      "speed": 40.0,
+      "z": 0.0,
+      "air": false,
+      "rapid": false,
+      "arc_center": null,
+      "ccw": false,
+      "dwell_ms": null
+    },
+    {
+      "from": {
+        "x": 39.8,
+        "y": 37.0
+      },
+      "to": {
+        "x": 40.749,
+        "y": 34.727
+      },
+      "power": 50.0,
+      "speed": 40.0,
+      "z": 0.0,
+      "air": false,
+      "rapid": false,
+      "arc_center": {
+        "x": 43.022,
+        "y": 37.01
+      },
+      "ccw": true,
+      "dwell_ms": null
+    },
+    {
+      "from": {
+        "x": 40.749,
+        "y": 34.727
+      },
+      "to": {
+        "x": 41.107,
+        "y": 34.421
+      },
+      "power": 50.0,
+      "speed": 40.0,
+      "z": 0.0,
+      "air": false,
+      "rapid": false,
+      "arc_center": null,
+      "ccw": false,
+      "dwell_ms": null
+    }
+  ]
+}

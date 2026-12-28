@@ -6,14 +6,14 @@ use crate::theme;
 use eframe::egui::{self, RichText, Ui};
 use std::borrow::Cow;
 use std::path::PathBuf;
+use std::result::Result;
 use std::sync::Arc;
 use taglio_device::session::SettingChange;
+use taglio_document::editor::OrphanPolicy;
 use taglio_document::geometry::boolean::{self, Join};
 use taglio_document::geometry::nest::{NestParams, nest};
 use taglio_document::geometry::{Affine, PathData, Point, Rect, hygiene, warp};
 use taglio_document::plan::{ControllerJob, Severity, ToolpathPlan};
-use std::result::Result;
-use taglio_document::editor::OrphanPolicy;
 use taglio_document::*;
 use taglio_production::{generators as pg, shapes as ps};
 
@@ -50,9 +50,16 @@ pub enum Dialog {
     Welcome,
     Notes,
     Missing,
-    Report { title: String, report: taglio_io::ConversionReport },
+    Report {
+        title: String,
+        report: taglio_io::ConversionReport,
+    },
     Problems,
-    Start { plan: Arc<ToolpathPlan>, job: Box<ControllerJob>, file: Option<String> },
+    Start {
+        plan: Arc<ToolpathPlan>,
+        job: Box<ControllerJob>,
+        file: Option<String>,
+    },
     DeleteFile(String),
     WriteSettings(Vec<SettingChange>),
     DeleteOperation(OperationId),
@@ -78,13 +85,17 @@ pub fn show_buttons(ui: &mut Ui, labels: &[(Text, bool)]) -> Option<usize> {
 pub fn show(a: &mut App) {
     let Some(mut d) = a.dialog.take() else { return };
     let ctx = a.ctx.clone();
-    let wide = matches!(d, Dialog::Doc(_) | Dialog::Devices | Dialog::Settings(_) | Dialog::Generator(_) | Dialog::Trace(_) | Dialog::Support(_));
+    let wide =
+        matches!(d, Dialog::Doc(_) | Dialog::Devices | Dialog::Settings(_) | Dialog::Generator(_) | Dialog::Trace(_) | Dialog::Support(_));
     let r = egui::Modal::new(egui::Id::unique("dialog")).show(&ctx, |ui| {
         let max = ctx.content_rect().size() - egui::vec2(60.0, 80.0);
         ui.set_width(if wide { max.x.min(860.0) } else { max.x.min(460.0) });
         egui::ScrollArea::vertical().max_height(max.y).auto_shrink([false, true]).show(ui, |ui| body(&mut d, a, ui)).inner
     });
-    let keep = r.inner && !(r.should_close() && d.closes_with_escape() && matches!(d, Dialog::Doc(_) | Dialog::About | Dialog::Report { .. } | Dialog::Problems));
+    let keep = r.inner
+        && !(r.should_close()
+            && d.closes_with_escape()
+            && matches!(d, Dialog::Doc(_) | Dialog::About | Dialog::Report { .. } | Dialog::Problems));
     if keep && a.dialog.is_none() {
         a.dialog = Some(d);
     }
@@ -100,7 +111,15 @@ fn buttons(ui: &mut Ui, labels: &[(Text, bool)]) -> Option<usize> {
     ui.with_layout(egui::Layout::right_to_left(egui::Align::Center), |ui| {
         for (i, (l, on)) in labels.iter().enumerate().rev() {
             let main = i + 1 == labels.len() && labels.len() > 1;
-            let b = if main { egui::Button::new(RichText::new(l.clone()).color(egui::Color32::WHITE)).fill(theme::EMBER.gamma_multiply(if *on { 1.0 } else { 0.4 })) } else { egui::Button::new(l.clone()) };
+            let b = if main {
+                egui::Button::new(RichText::new(l.clone()).color(egui::Color32::WHITE)).fill(theme::EMBER.gamma_multiply(if *on {
+                    1.0
+                } else {
+                    0.4
+                }))
+            } else {
+                egui::Button::new(l.clone())
+            };
             if ui.add_enabled(*on, b).clicked() {
                 hit = Some(i);
             }
@@ -150,7 +169,11 @@ fn body(d: &mut Dialog, a: &mut App, ui: &mut Ui) -> bool {
                 a.dialog = Some(Dialog::Devices);
                 keep = false;
             }
-            if ui.button(tr("welcome-sim", "Try it with the simulator")).on_hover_text(tr("welcome-sim-hint", "A virtual GRBL machine. Nothing is sent to real hardware.")).clicked() {
+            if ui
+                .button(tr("welcome-sim", "Try it with the simulator"))
+                .on_hover_text(tr("welcome-sim-hint", "A virtual GRBL machine. Nothing is sent to real hardware."))
+                .clicked()
+            {
                 crate::settings::add_simulator(a);
                 keep = false;
             }
@@ -225,7 +248,11 @@ fn body(d: &mut Dialog, a: &mut App, ui: &mut Ui) -> bool {
             heading(ui, tr("delete-op", "Delete operation"));
             ui.label(format!("{n} {}", tr("delete-op-text", "shapes use this operation. What should happen to them?")));
             let other = a.editor.project().operations.iter().find(|o| o.id != *id).map(|o| (o.id, o.name.clone()));
-            let mut labels = vec![cancel(), (tr("delete-op-shapes", "Delete the shapes too"), true), (tr("delete-op-unassign", "Keep without operation"), true)];
+            let mut labels = vec![
+                cancel(),
+                (tr("delete-op-shapes", "Delete the shapes too"), true),
+                (tr("delete-op-unassign", "Keep without operation"), true),
+            ];
             if let Some(o) = &other {
                 labels.push((format!("{} {}", tr("delete-op-move", "Move to"), o.1).into(), true));
             }
@@ -276,11 +303,21 @@ fn form(f: &mut Form, a: &mut App, ui: &mut Ui) -> bool {
             match v {
                 Value::Num { v, min, max, length, suffix } => {
                     let n = Num::new(v).range(*min, *max).named(l);
-                    if *length { n.length(u).show(ui) } else { n.suffix(suffix).show(ui) };
+                    if *length {
+                        n.length(u).show(ui)
+                    } else {
+                        n.suffix(suffix).show(ui)
+                    };
                 }
-                Value::Bool(b) => { ui.checkbox(b, "").labelled_by(lab.id); }
+                Value::Bool(b) => {
+                    ui.checkbox(b, "").labelled_by(lab.id);
+                }
                 Value::Choice(i, o) => {
-                    egui::ComboBox::from_id_salt(l.as_ref()).selected_text(o[*i].clone()).show_ui(ui, |ui| for (k, t) in o.iter().enumerate() { ui.selectable_value(i, k, t.clone()); });
+                    egui::ComboBox::from_id_salt(l.as_ref()).selected_text(o[*i].clone()).show_ui(ui, |ui| {
+                        for (k, t) in o.iter().enumerate() {
+                            ui.selectable_value(i, k, t.clone());
+                        }
+                    });
                 }
             }
             ui.end_row();
@@ -288,7 +325,16 @@ fn form(f: &mut Form, a: &mut App, ui: &mut Ui) -> bool {
     });
     match buttons(ui, &[cancel(), (tr("apply", "Apply"), true)]) {
         Some(1) => {
-            let v = Vals(f.fields.iter().map(|f| match &f.1 { Value::Num { v, .. } => *v, Value::Bool(b) => f64::from(*b), Value::Choice(i, _) => *i as f64 }).collect());
+            let v = Vals(
+                f.fields
+                    .iter()
+                    .map(|f| match &f.1 {
+                        Value::Num { v, .. } => *v,
+                        Value::Bool(b) => f64::from(*b),
+                        Value::Choice(i, _) => *i as f64,
+                    })
+                    .collect(),
+            );
             (f.apply)(a, &v);
             false
         }
@@ -310,145 +356,298 @@ fn make(key: &str, en: &'static str, hint: Text, fields: Vec<(Text, Value)>, app
 }
 pub fn offset_form() -> Dialog {
     let joins = Value::Choice(0, vec![tr("join-round", "Round"), tr("join-miter", "Sharp"), tr("join-bevel", "Bevelled")]);
-    make("offset-title", "Offset", tr("offset-hint", "Positive goes outward, negative inward."), vec![len("distance", "Distance", 2.0, -500.0, 500.0), (tr("corners", "Corners"), joins), flag("delete-source", "Delete original", false)], |a, v| {
-        let j = [Join::Round, Join::Miter, Join::Bevel][v.u(1) as usize];
-        a.arrange(|e, r| e.offset(r, v.n(0), j, v.b(2)));
-    })
+    make(
+        "offset-title",
+        "Offset",
+        tr("offset-hint", "Positive goes outward, negative inward."),
+        vec![
+            len("distance", "Distance", 2.0, -500.0, 500.0),
+            (tr("corners", "Corners"), joins),
+            flag("delete-source", "Delete original", false),
+        ],
+        |a, v| {
+            let j = [Join::Round, Join::Miter, Join::Bevel][v.u(1) as usize];
+            a.arrange(|e, r| e.offset(r, v.n(0), j, v.b(2)));
+        },
+    )
 }
 pub fn close_form() -> Dialog {
-    make("close-tolerance-title", "Close paths with tolerance", tr("close-hint", "Ends closer than this are connected."), vec![len("tolerance", "Tolerance", 1.0, 0.0, 100.0)], |a, v| {
-        a.arrange(|e, r| e.convert_to_paths(r));
-        if let Some(n) = a.apply(|e| e.edit_paths("Close paths", |p| Ok(hygiene::close_paths(p, Some(v.n(0)))))) {
-            a.info(format!("{} {}", tr("closed", "Paths closed:"), n.iter().sum::<usize>()));
-        }
-    })
+    make(
+        "close-tolerance-title",
+        "Close paths with tolerance",
+        tr("close-hint", "Ends closer than this are connected."),
+        vec![len("tolerance", "Tolerance", 1.0, 0.0, 100.0)],
+        |a, v| {
+            a.arrange(|e, r| e.convert_to_paths(r));
+            if let Some(n) = a.apply(|e| e.edit_paths("Close paths", |p| Ok(hygiene::close_paths(p, Some(v.n(0)))))) {
+                a.info(format!("{} {}", tr("closed", "Paths closed:"), n.iter().sum::<usize>()));
+            }
+        },
+    )
 }
 pub fn simplify_form() -> Dialog {
-    make("simplify-title", "Smooth and simplify", tr("simplify-hint", "Removes nodes while staying within the tolerance."), vec![len("tolerance", "Tolerance", 0.05, 0.001, 5.0), flag("recover-arcs", "Recognise arcs and lines", true)], |a, v| {
-        a.arrange(|e, r| e.convert_to_paths(r));
-        a.apply(|e| e.edit_paths("Simplify", |p| {
-            hygiene::simplify(p, v.n(0));
-            if v.b(1) {
-                hygiene::recover_arcs(p, v.n(0));
-            }
-            Ok(())
-        }));
-    })
+    make(
+        "simplify-title",
+        "Smooth and simplify",
+        tr("simplify-hint", "Removes nodes while staying within the tolerance."),
+        vec![len("tolerance", "Tolerance", 0.05, 0.001, 5.0), flag("recover-arcs", "Recognise arcs and lines", true)],
+        |a, v| {
+            a.arrange(|e, r| e.convert_to_paths(r));
+            a.apply(|e| {
+                e.edit_paths("Simplify", |p| {
+                    hygiene::simplify(p, v.n(0));
+                    if v.b(1) {
+                        hygiene::recover_arcs(p, v.n(0));
+                    }
+                    Ok(())
+                })
+            });
+        },
+    )
 }
 pub fn slots_form() -> Dialog {
-    make("slots-title", "Resize slots", tr("slots-hint", "Changes slots and fingers of one width to another, for a different material thickness."), vec![len("slot-from", "Current width", 3.0, 0.01, 200.0), len("slot-to", "New width", 3.2, 0.01, 200.0), len("tolerance", "Tolerance", 0.1, 0.001, 5.0)], |a, v| {
-        a.arrange(|e, r| e.convert_to_paths(r));
-        let n = a.apply(|e| e.edit_paths("Resize slots", |p| {
-            let (q, n) = boolean::resize_slots(p, v.n(0), v.n(1), v.n(2))?;
-            *p = q;
-            Ok(n)
-        }));
-        if let Some(n) = n {
-            a.info(format!("{} {}", tr("slots-changed", "Slots changed:"), n.iter().sum::<usize>()));
-        }
-    })
+    make(
+        "slots-title",
+        "Resize slots",
+        tr("slots-hint", "Changes slots and fingers of one width to another, for a different material thickness."),
+        vec![
+            len("slot-from", "Current width", 3.0, 0.01, 200.0),
+            len("slot-to", "New width", 3.2, 0.01, 200.0),
+            len("tolerance", "Tolerance", 0.1, 0.001, 5.0),
+        ],
+        |a, v| {
+            a.arrange(|e, r| e.convert_to_paths(r));
+            let n = a.apply(|e| {
+                e.edit_paths("Resize slots", |p| {
+                    let (q, n) = boolean::resize_slots(p, v.n(0), v.n(1), v.n(2))?;
+                    *p = q;
+                    Ok(n)
+                })
+            });
+            if let Some(n) = n {
+                a.info(format!("{} {}", tr("slots-changed", "Slots changed:"), n.iter().sum::<usize>()));
+            }
+        },
+    )
 }
 pub fn grid_form() -> Dialog {
-    make("grid-array-title", "Grid array", tr("array-hint", "The array stays editable in the shape properties."), vec![
-        num("columns", "Columns", 3.0, 1.0, 1000.0, ""), num("rows", "Rows", 2.0, 1.0, 1000.0, ""), len("spacing-x", "Horizontal spacing", 5.0, -1000.0, 5000.0), len("spacing-y", "Vertical spacing", 5.0, -1000.0, 5000.0),
-        flag("center-spacing", "Spacing between centres", false), num("variable-step", "Serial number step", 1.0, -1000.0, 1000.0, ""),
-    ], |a, v| {
-        let g = GridLayout { columns: v.u(0), rows: v.u(1), spacing_x: v.n(2), spacing_y: v.n(3), center_spacing: v.b(4), ..Default::default() };
-        a.apply(|e| e.make_array(ArrayLayout::Grid(g), v.n(5) as i64));
-    })
+    make(
+        "grid-array-title",
+        "Grid array",
+        tr("array-hint", "The array stays editable in the shape properties."),
+        vec![
+            num("columns", "Columns", 3.0, 1.0, 1000.0, ""),
+            num("rows", "Rows", 2.0, 1.0, 1000.0, ""),
+            len("spacing-x", "Horizontal spacing", 5.0, -1000.0, 5000.0),
+            len("spacing-y", "Vertical spacing", 5.0, -1000.0, 5000.0),
+            flag("center-spacing", "Spacing between centres", false),
+            num("variable-step", "Serial number step", 1.0, -1000.0, 1000.0, ""),
+        ],
+        |a, v| {
+            let g = GridLayout {
+                columns: v.u(0),
+                rows: v.u(1),
+                spacing_x: v.n(2),
+                spacing_y: v.n(3),
+                center_spacing: v.b(4),
+                ..Default::default()
+            };
+            a.apply(|e| e.make_array(ArrayLayout::Grid(g), v.n(5) as i64));
+        },
+    )
 }
 pub fn circular_form(a: &App) -> Dialog {
     let c = a.scene.bounds(a.editor.selection().iter().copied()).map_or(Point::ZERO, |b| Point::new(b.center().x, b.y0 - b.height()));
-    make("circular-array-title", "Circular array", tr("array-hint", "The array stays editable in the shape properties."), vec![
-        num("copies", "Copies", 6.0, 1.0, 1000.0, ""), len("center-x", "Centre X", c.x, -1e5, 1e5), len("center-y", "Centre Y", c.y, -1e5, 1e5), num("sweep", "Total angle", 360.0, -360.0, 360.0, "°"), flag("rotate-copies", "Rotate copies", true), num("variable-step", "Serial number step", 1.0, -1000.0, 1000.0, ""),
-    ], |a, v| {
-        a.apply(|e| e.make_array(ArrayLayout::Circular { count: v.u(0), center: Point::new(v.n(1), v.n(2)), start_deg: 0.0, sweep_deg: v.n(3), rotate: v.b(4) }, v.n(5) as i64));
-    })
+    make(
+        "circular-array-title",
+        "Circular array",
+        tr("array-hint", "The array stays editable in the shape properties."),
+        vec![
+            num("copies", "Copies", 6.0, 1.0, 1000.0, ""),
+            len("center-x", "Centre X", c.x, -1e5, 1e5),
+            len("center-y", "Centre Y", c.y, -1e5, 1e5),
+            num("sweep", "Total angle", 360.0, -360.0, 360.0, "°"),
+            flag("rotate-copies", "Rotate copies", true),
+            num("variable-step", "Serial number step", 1.0, -1000.0, 1000.0, ""),
+        ],
+        |a, v| {
+            a.apply(|e| {
+                e.make_array(
+                    ArrayLayout::Circular {
+                        count: v.u(0),
+                        center: Point::new(v.n(1), v.n(2)),
+                        start_deg: 0.0,
+                        sweep_deg: v.n(3),
+                        rotate: v.b(4),
+                    },
+                    v.n(5) as i64,
+                )
+            });
+        },
+    )
 }
 pub fn along_form() -> Dialog {
-    make("copy-along-title", "Copy along path", tr("along-hint", "Copies the first selected shape along the last one."), vec![num("copies", "Copies", 8.0, 2.0, 5000.0, ""), flag("rotate-copies", "Rotate copies", true)], |a, v| {
-        a.arrange(|e, r| e.copy_along_path(r, v.u(0), v.b(1)));
-    })
+    make(
+        "copy-along-title",
+        "Copy along path",
+        tr("along-hint", "Copies the first selected shape along the last one."),
+        vec![num("copies", "Copies", 8.0, 2.0, 5000.0, ""), flag("rotate-copies", "Rotate copies", true)],
+        |a, v| {
+            a.arrange(|e, r| e.copy_along_path(r, v.u(0), v.b(1)));
+        },
+    )
 }
 pub fn taper_form(a: &App) -> Dialog {
     let r = &a.editor.project().rotary;
-    make("taper-title", "Taper warp", tr("taper-hint", "Bends artwork so that it looks straight on a conical object."), vec![len("d-bottom", "Diameter at the bottom", r.object_diameter, 0.1, 5000.0), len("d-top", "Diameter at the top", r.taper_diameter.unwrap_or(r.object_diameter * 0.8), 0.1, 5000.0)], |a, v| {
-        let Some(b) = a.scene.bounds(a.editor.selection().iter().copied()) else { return };
-        let (lo, hi) = (v.n(0), v.n(1));
-        a.map_selection("Taper warp", |p| warp::taper(p, b, lo, hi, 0.5).map_err(|e| e.to_string()));
-    })
+    make(
+        "taper-title",
+        "Taper warp",
+        tr("taper-hint", "Bends artwork so that it looks straight on a conical object."),
+        vec![
+            len("d-bottom", "Diameter at the bottom", r.object_diameter, 0.1, 5000.0),
+            len("d-top", "Diameter at the top", r.taper_diameter.unwrap_or(r.object_diameter * 0.8), 0.1, 5000.0),
+        ],
+        |a, v| {
+            let Some(b) = a.scene.bounds(a.editor.selection().iter().copied()) else { return };
+            let (lo, hi) = (v.n(0), v.n(1));
+            a.map_selection("Taper warp", |p| warp::taper(p, b, lo, hi, 0.5).map_err(|e| e.to_string()));
+        },
+    )
 }
 pub fn to_bitmap_form() -> Dialog {
-    make("to-bitmap-title", "Convert to image", "".into(), vec![num("dpi", "Resolution", 254.0, 10.0, 2540.0, "dpi"), flag("antialias", "Smooth edges", false), flag("delete-source", "Delete original", false)], |a, v| {
-        let mut path = PathData::default();
-        for s in a.editor.selected() {
-            match a.with_resolver(|r| arrange::world_path(r, s)) {
-                Ok(p) => path.contours.extend(p.contours),
-                Err(e) => return a.error(e.to_string()),
-            }
-        }
-        let (dpi, aa, del) = (v.n(0), v.b(1), v.b(2));
-        a.spawn(&tr("job-raster", "Converting to image"), "raster", move |rep| {
-            let r = taglio_raster::rasterize_path(&path, dpi, aa, &mut |f| rep.tick("", f)).and_then(|(s, b)| Ok((taglio_raster::encode_png(&s)?, b)));
-            Box::new(move |a| if let Some((png, b)) = a.report(r) {
-                if del {
-                    a.apply(|e| e.delete_selected());
+    make(
+        "to-bitmap-title",
+        "Convert to image",
+        "".into(),
+        vec![
+            num("dpi", "Resolution", 254.0, 10.0, 2540.0, "dpi"),
+            flag("antialias", "Smooth edges", false),
+            flag("delete-source", "Delete original", false),
+        ],
+        |a, v| {
+            let mut path = PathData::default();
+            for s in a.editor.selected() {
+                match a.with_resolver(|r| arrange::world_path(r, s)) {
+                    Ok(p) => path.contours.extend(p.contours),
+                    Err(e) => return a.error(e.to_string()),
                 }
-                add_image(a, Resource::new("artwork.png", None, png), b, ImageSettings { dither: Dither::Threshold, ..Default::default() });
-            })
-        });
-    })
+            }
+            let (dpi, aa, del) = (v.n(0), v.b(1), v.b(2));
+            a.spawn(&tr("job-raster", "Converting to image"), "raster", move |rep| {
+                let r = taglio_raster::rasterize_path(&path, dpi, aa, &mut |f| rep.tick("", f))
+                    .and_then(|(s, b)| Ok((taglio_raster::encode_png(&s)?, b)));
+                Box::new(move |a| {
+                    if let Some((png, b)) = a.report(r) {
+                        if del {
+                            a.apply(|e| e.delete_selected());
+                        }
+                        add_image(
+                            a,
+                            Resource::new("artwork.png", None, png),
+                            b,
+                            ImageSettings { dither: Dither::Threshold, ..Default::default() },
+                        );
+                    }
+                })
+            });
+        },
+    )
 }
 fn add_image(a: &mut App, res: Resource, b: Rect, settings: ImageSettings) {
     let mut id = None;
-    a.edit("Add image", |p, _| { id = Some(p.add_resource(res)); Ok(()) });
+    a.edit("Add image", |p, _| {
+        id = Some(p.add_resource(res));
+        Ok(())
+    });
     if let Some(image) = id {
-        a.add_shape(Shape::new(ShapeKind::Bitmap(BitmapShape { image, width: b.width(), height: b.height(), settings, mask: None, crop: None }), None).at(b.center().x, b.center().y));
+        a.add_shape(
+            Shape::new(
+                ShapeKind::Bitmap(BitmapShape { image, width: b.width(), height: b.height(), settings, mask: None, crop: None }),
+                None,
+            )
+            .at(b.center().x, b.center().y),
+        );
     }
 }
 pub fn nest_form(a: &App) -> Dialog {
     let (w, h) = a.editor.project().workspace;
-    make("nest-title", "Nest shapes", tr("nest-hint", "Packs the selected shapes closely. Runs on this computer; the same seed gives the same result."), vec![
-        len("sheet-w", "Sheet width", w, 1.0, 10000.0), len("sheet-h", "Sheet height", h, 1.0, 10000.0), len("spacing", "Spacing", 2.0, 0.0, 100.0),
-        (tr("rotations", "Rotations"), Value::Choice(1, vec![tr("rot-none", "None"), tr("rot-90", "Quarter turns"), tr("rot-45", "Eighth turns"), tr("rot-15", "Every 15°")])),
-        num("attempts", "Attempts", 12.0, 1.0, 500.0, ""), num("seed", "Seed", 1.0, 0.0, 1e9, ""),
-    ], |a, v| {
-        let ids: Vec<ShapeId> = a.editor.selected().iter().filter(|s| !s.locked).map(|s| s.id).collect();
-        let mut parts = vec![];
-        for id in &ids {
-            let Some(s) = a.editor.project().find(*id) else { return };
-            // Images are nested by their frame.
-            let p = a.with_resolver(|r| arrange::world_path(r, s)).ok().or_else(|| a.scene.get(*id).and_then(|x| x.bounds).map(|b| PathData::rect(b, 0.0)));
-            match p {
-                Some(p) => parts.push(p),
-                None => return a.error(format!("{} {}", s.label(), tr("no-outline", "has no outline"))),
-            }
-        }
-        let step = [0.0, 90.0, 45.0, 15.0][v.u(3) as usize];
-        let rotations = if step == 0.0 { vec![0.0] } else { (0..(360.0 / step) as u32).map(|k| k as f64 * step).collect() };
-        let np = NestParams { sheet: Rect::new(0.0, 0.0, v.n(0), v.n(1)), spacing: v.n(2), rotations, attempts: v.u(4), seed: v.n(5) as u64 };
-        let rev = a.editor.revision();
-        a.spawn(&tr("job-nest", "Nesting"), "nest", move |rep| {
-            let r = nest(&parts, &np, &mut |f| rep.tick("", f));
-            Box::new(move |a| {
-                let Some(r) = a.report(r) else { return };
-                if a.editor.revision() != rev {
-                    return a.toast(Level::Warn, tr("nest-changed", "The design changed while nesting; the result was not applied."));
+    make(
+        "nest-title",
+        "Nest shapes",
+        tr("nest-hint", "Packs the selected shapes closely. Runs on this computer; the same seed gives the same result."),
+        vec![
+            len("sheet-w", "Sheet width", w, 1.0, 10000.0),
+            len("sheet-h", "Sheet height", h, 1.0, 10000.0),
+            len("spacing", "Spacing", 2.0, 0.0, 100.0),
+            (
+                tr("rotations", "Rotations"),
+                Value::Choice(
+                    1,
+                    vec![tr("rot-none", "None"), tr("rot-90", "Quarter turns"), tr("rot-45", "Eighth turns"), tr("rot-15", "Every 15°")],
+                ),
+            ),
+            num("attempts", "Attempts", 12.0, 1.0, 500.0, ""),
+            num("seed", "Seed", 1.0, 0.0, 1e9, ""),
+        ],
+        |a, v| {
+            let ids: Vec<ShapeId> = a.editor.selected().iter().filter(|s| !s.locked).map(|s| s.id).collect();
+            let mut parts = vec![];
+            for id in &ids {
+                let Some(s) = a.editor.project().find(*id) else { return };
+                // Images are nested by their frame.
+                let p = a
+                    .with_resolver(|r| arrange::world_path(r, s))
+                    .ok()
+                    .or_else(|| a.scene.get(*id).and_then(|x| x.bounds).map(|b| PathData::rect(b, 0.0)));
+                match p {
+                    Some(p) => parts.push(p),
+                    None => return a.error(format!("{} {}", s.label(), tr("no-outline", "has no outline"))),
                 }
-                let left = r.placements.iter().filter(|p| p.is_none()).count();
-                a.edit("Nest", |p, _| {
-                    for (id, m) in ids.iter().zip(&r.placements) {
-                        if let Some(m) = m {
-                            let s = p.find_mut(*id)?;
-                            s.transform = *m * s.transform;
-                        }
+            }
+            let step = [0.0, 90.0, 45.0, 15.0][v.u(3) as usize];
+            let rotations = if step == 0.0 { vec![0.0] } else { (0..(360.0 / step) as u32).map(|k| k as f64 * step).collect() };
+            let np = NestParams {
+                sheet: Rect::new(0.0, 0.0, v.n(0), v.n(1)),
+                spacing: v.n(2),
+                rotations,
+                attempts: v.u(4),
+                seed: v.n(5) as u64,
+            };
+            let rev = a.editor.revision();
+            a.spawn(&tr("job-nest", "Nesting"), "nest", move |rep| {
+                let r = nest(&parts, &np, &mut |f| rep.tick("", f));
+                Box::new(move |a| {
+                    let Some(r) = a.report(r) else { return };
+                    if a.editor.revision() != rev {
+                        return a.toast(Level::Warn, tr("nest-changed", "The design changed while nesting; the result was not applied."));
                     }
-                    Ok(())
-                });
-                a.toast(if left > 0 { Level::Warn } else { Level::Info }, format!("{} {:.0} %{}", tr("nest-used", "Sheet used:"), r.used_fraction * 100.0, if left > 0 { format!("\n{left} {}", tr("nest-left", "shapes did not fit and stayed where they were")) } else { String::new() }));
-            })
-        });
-    })
+                    let left = r.placements.iter().filter(|p| p.is_none()).count();
+                    a.edit("Nest", |p, _| {
+                        for (id, m) in ids.iter().zip(&r.placements) {
+                            if let Some(m) = m {
+                                let s = p.find_mut(*id)?;
+                                s.transform = *m * s.transform;
+                            }
+                        }
+                        Ok(())
+                    });
+                    a.toast(
+                        if left > 0 { Level::Warn } else { Level::Info },
+                        format!(
+                            "{} {:.0} %{}",
+                            tr("nest-used", "Sheet used:"),
+                            r.used_fraction * 100.0,
+                            if left > 0 {
+                                format!("\n{left} {}", tr("nest-left", "shapes did not fit and stayed where they were"))
+                            } else {
+                                String::new()
+                            }
+                        ),
+                    );
+                })
+            });
+        },
+    )
 }
 // ----- files
 pub fn import(a: &mut App) {
@@ -478,9 +677,23 @@ pub fn import_model(a: &mut App, path: PathBuf) {
     });
     let c = a.editor.project().workspace_rect().center();
     let mut id = None;
-    a.edit("Import relief", |p, _| { id = Some(p.add_resource(Resource::new(path.file_name().unwrap_or_default().to_string_lossy(), Some(path.display().to_string()), bytes))); Ok(()) });
+    a.edit("Import relief", |p, _| {
+        id = Some(p.add_resource(Resource::new(
+            path.file_name().unwrap_or_default().to_string_lossy(),
+            Some(path.display().to_string()),
+            bytes,
+        )));
+        Ok(())
+    });
     if let Some(source) = id {
-        let m = ModelShape { source, width: size[0].max(0.1), height: size[1].max(0.1), settings: ImageSettings { dither: Dither::Grayscale, ..Default::default() }, rotation: [0.0; 3], show_wireframe: false };
+        let m = ModelShape {
+            source,
+            width: size[0].max(0.1),
+            height: size[1].max(0.1),
+            settings: ImageSettings { dither: Dither::Grayscale, ..Default::default() },
+            rotation: [0.0; 3],
+            show_wireframe: false,
+        };
         a.add_shape(Shape::new(ShapeKind::Model(m), None).at(c.x, c.y));
     }
 }
@@ -502,8 +715,10 @@ pub fn export(a: &mut App) {
     a.spawn(&tr("job-export", "Exporting"), "export", move |rep| {
         let o = taglio_io::ExportOptions { only, tolerance, ..Default::default() };
         let r = taglio_io::export(&path, &p, &taglio_document::resolve::Resolver::new(&*text, &p, &now), &o, &mut |f| rep.tick("", f));
-        Box::new(move |a| if let Some(report) = a.report(r) {
-            a.dialog = Some(Dialog::Report { title: format!("{} {}", tr("exported", "Written:"), path.display()), report });
+        Box::new(move |a| {
+            if let Some(report) = a.report(r) {
+                a.dialog = Some(Dialog::Report { title: format!("{} {}", tr("exported", "Written:"), path.display()), report });
+            }
         })
     });
 }
@@ -512,7 +727,11 @@ pub fn export_image(a: &mut App) {
     let p = a.editor.project().clone();
     let Some(s) = a.editor.selected().first().map(|s| (*s).clone()) else { return };
     let ShapeKind::Bitmap(b) = s.kind.clone() else { return };
-    let interval = s.operation.and_then(|o| p.operation(o)).and_then(|o| o.layers.iter().find(|l| l.mode == ProcessMode::Image)).map_or(0.1, |l| l.fill.interval.0);
+    let interval = s
+        .operation
+        .and_then(|o| p.operation(o))
+        .and_then(|o| o.layers.iter().find(|l| l.mode == ProcessMode::Image))
+        .map_or(0.1, |l| l.fill.interval.0);
     let Some(res) = p.resources.get(&b.image).cloned() else { return };
     let [c0, c1, c2, c3, ..] = s.transform.as_coeffs();
     let (w, h) = (b.width * c0.hypot(c1), b.height * c2.hypot(c3));
@@ -523,9 +742,13 @@ pub fn export_image(a: &mut App) {
             let mut s = taglio_raster::render_bitmap(&res.bytes, &b.settings, w, h, n(w), n(h), &mut |f| rep.tick("", f))?;
             taglio_raster::apply_mask(&mut s, Rect::from_center_size(Point::ZERO, (b.width, b.height)), b.mask.as_ref(), b.crop.as_ref())?;
             taglio_raster::encode_png(&s)
-        })().map_err(|e| e.to_string()).and_then(|png| std::fs::write(&path, png).map_err(|e| e.to_string()));
-        Box::new(move |a| if a.report(r).is_some() {
-            a.info(format!("{} {}", tr("exported", "Written:"), path.display()));
+        })()
+        .map_err(|e| e.to_string())
+        .and_then(|png| std::fs::write(&path, png).map_err(|e| e.to_string()));
+        Box::new(move |a| {
+            if a.report(r).is_some() {
+                a.info(format!("{} {}", tr("exported", "Written:"), path.display()));
+            }
         })
     });
 }
@@ -558,22 +781,34 @@ fn set_image(a: &mut App, id: ShapeId, new: Resource, w: f64, h: f64) {
 }
 pub fn replace_image(a: &mut App, fit: bool) {
     let Some((id, b, _)) = selected_bitmap(a) else { return };
-    let Some(path) = rfd::FileDialog::new().add_filter(tr("images", "Images"), &["png", "jpg", "jpeg", "bmp", "gif", "tif", "tiff", "webp"]).pick_file() else { return };
+    let Some(path) =
+        rfd::FileDialog::new().add_filter(tr("images", "Images"), &["png", "jpg", "jpeg", "bmp", "gif", "tif", "tiff", "webp"]).pick_file()
+    else {
+        return;
+    };
     let Some(bytes) = a.report(std::fs::read(&path).map_err(|e| e.to_string())) else { return };
     let Some(info) = a.report(taglio_raster::inspect(&bytes)) else { return };
     // Without fitting the resolution stays, with fitting the height of the frame does.
     let ratio = info.width as f64 / info.height.max(1) as f64;
-    let (w, h) = if fit { if b.width / b.height > ratio { (b.height * ratio, b.height) } else { (b.width, b.width / ratio) } } else { (b.width, b.width / ratio) };
+    let (w, h) = if fit {
+        if b.width / b.height > ratio { (b.height * ratio, b.height) } else { (b.width, b.width / ratio) }
+    } else {
+        (b.width, b.width / ratio)
+    };
     set_image(a, id, Resource::new(path.file_name().unwrap_or_default().to_string_lossy(), Some(path.display().to_string()), bytes), w, h);
 }
 fn missing(a: &mut App, ui: &mut Ui) -> bool {
     heading(ui, tr("missing", "Missing files"));
     ui.label(tr("missing-text", "Some images are not contained in the project or are damaged. Choose the files again."));
-    let list: Vec<_> = a.editor.project().missing_resources().into_iter().map(|(i, r)| (i, r.name.clone(), r.source_path.clone())).collect();
+    let list: Vec<_> =
+        a.editor.project().missing_resources().into_iter().map(|(i, r)| (i, r.name.clone(), r.source_path.clone())).collect();
     for (id, name, path) in &list {
         ui.horizontal(|ui| {
             ui.label(name).on_hover_text(path.as_deref().unwrap_or(""));
-            if ui.button(tr("relink", "Choose file…")).clicked() && let Some(p) = rfd::FileDialog::new().pick_file() && let Some(bytes) = a.report(std::fs::read(p).map_err(|e| e.to_string())) {
+            if ui.button(tr("relink", "Choose file…")).clicked()
+                && let Some(p) = rfd::FileDialog::new().pick_file()
+                && let Some(bytes) = a.report(std::fs::read(p).map_err(|e| e.to_string()))
+            {
                 let mut same = true;
                 let ok = a.edit("Relink", |p, _| {
                     same = taglio_io::native::relink(p, *id, bytes).map_err(|e| DocumentError::Invalid(e.to_string()))?;
@@ -597,9 +832,16 @@ fn recovery(list: &mut Option<Vec<taglio_io::native::Recoverable>>, a: &mut App,
     let (mut open, mut gone) = (None, None);
     egui::Grid::new("rec").striped(true).num_columns(4).show(ui, |ui| {
         for (i, r) in l.iter().enumerate() {
-            let t = chrono::DateTime::from_timestamp_millis(r.saved_at_ms as i64).map(|t| t.with_timezone(&chrono::Local).format("%Y-%m-%d %H:%M").to_string()).unwrap_or_default();
+            let t = chrono::DateTime::from_timestamp_millis(r.saved_at_ms as i64)
+                .map(|t| t.with_timezone(&chrono::Local).format("%Y-%m-%d %H:%M").to_string())
+                .unwrap_or_default();
             ui.label(t);
-            let name = r.original.as_ref().and_then(|p| p.file_name()).map(|n| n.to_string_lossy().into_owned()).unwrap_or_else(|| if r.name.is_empty() { tr("untitled", "Untitled").into_owned() } else { r.name.clone() });
+            let name = r
+                .original
+                .as_ref()
+                .and_then(|p| p.file_name())
+                .map(|n| n.to_string_lossy().into_owned())
+                .unwrap_or_else(|| if r.name.is_empty() { tr("untitled", "Untitled").into_owned() } else { r.name.clone() });
             ui.label(name).on_hover_text(r.original.as_ref().map(|p| p.display().to_string()).unwrap_or_default());
             if ui.button(tr("restore", "Open")).clicked() {
                 open = Some(i);
@@ -634,7 +876,11 @@ fn notes(a: &mut App, ui: &mut Ui) -> bool {
     ui.add(egui::TextEdit::multiline(&mut text).desired_rows(8).desired_width(f32::INFINITY));
     ui.checkbox(&mut show, tr("notes-on-open", "Show when the project is opened"));
     if text != p.notes || show != p.show_notes_on_open {
-        a.edit_key("Notes", "notes", |p, _| { p.notes = text; p.show_notes_on_open = show; Ok(()) });
+        a.edit_key("Notes", "notes", |p, _| {
+            p.notes = text;
+            p.show_notes_on_open = show;
+            Ok(())
+        });
     }
     ui.separator();
     ui.strong(tr("checklist", "Checklist before each job"));
@@ -656,25 +902,46 @@ fn notes(a: &mut App, ui: &mut Ui) -> bool {
         items.push(ChecklistItem { text: String::new(), required: true });
     }
     if items != p.checklist {
-        a.edit_key("Checklist", "checklist", |p, _| { p.checklist = items; Ok(()) });
+        a.edit_key("Checklist", "checklist", |p, _| {
+            p.checklist = items;
+            Ok(())
+        });
     }
     buttons(ui, &[(tr("close", "Close"), true)]).is_none()
 }
 /// List plan diagnostics; a click selects the shape.
 pub fn diagnostics(a: &mut App, ui: &mut Ui, p: &ToolpathPlan, min: Severity) {
     for d in p.diagnostics.iter().filter(|d| d.severity >= min) {
-        let (c, icon) = match d.severity { Severity::Error => (theme::DANGER, "✖"), Severity::Warning => (theme::WARN, "⚠"), Severity::Info => (ui.visuals().weak_text_color(), "ℹ") };
+        let (c, icon) = match d.severity {
+            Severity::Error => (theme::DANGER, "✖"),
+            Severity::Warning => (theme::WARN, "⚠"),
+            Severity::Info => (ui.visuals().weak_text_color(), "ℹ"),
+        };
         ui.horizontal_wrapped(|ui| {
             ui.colored_label(c, icon);
-            let r = ui.add(egui::Label::new(&d.message).sense(egui::Sense::click())).on_hover_text(&d.remedy);
-            if r.clicked() && let Some(s) = d.shape {
+            let r = ui
+                .add(egui::Label::new(crate::messages::localize(&d.message)).sense(egui::Sense::click()))
+                .on_hover_text(crate::messages::localize(&d.remedy));
+            if r.clicked()
+                && let Some(s) = d.shape
+            {
                 // Children select their top-level shape.
-                let top = a.editor.project().shapes.iter().find(|t| { let mut hit = false; t.walk(&mut |x| hit |= x.id == s); hit }).map(|t| t.id);
+                let top = a
+                    .editor
+                    .project()
+                    .shapes
+                    .iter()
+                    .find(|t| {
+                        let mut hit = false;
+                        t.walk(&mut |x| hit |= x.id == s);
+                        hit
+                    })
+                    .map(|t| t.id);
                 a.editor.select(top.into_iter().collect());
             }
         });
         if !d.remedy.is_empty() {
-            ui.weak(format!("    {}", d.remedy));
+            ui.weak(format!("    {}", crate::messages::localize(&d.remedy)));
         }
     }
 }
@@ -683,7 +950,13 @@ fn start(plan: &Arc<ToolpathPlan>, job: &ControllerJob, file: &Option<String>, a
     if a.machine.is_simulator() {
         ui.label(RichText::new(taglio_device::SIMULATOR_LABEL).color(theme::SIM).strong().size(16.0));
     } else {
-        ui.colored_label(theme::DANGER, tr("start-warning", "The laser will switch on. Never leave a running machine alone, wear eye protection and keep an extinguisher ready."));
+        ui.colored_label(
+            theme::DANGER,
+            tr(
+                "start-warning",
+                "The laser will switch on. Never leave a running machine alone, wear eye protection and keep an extinguisher ready.",
+            ),
+        );
     }
     let u = a.editor.project().units;
     egui::Grid::new("sum").num_columns(2).show(ui, |ui| {
@@ -700,7 +973,15 @@ fn start(plan: &Arc<ToolpathPlan>, job: &ControllerJob, file: &Option<String>, a
         ui.end_row();
         if let Some(b) = plan.bounds {
             ui.label(tr("area", "Area"));
-            ui.label(format!("X {:.1} – {:.1}, Y {:.1} – {:.1} {}{}", u.from_mm(b.x0), u.from_mm(b.x1), u.from_mm(b.y0), u.from_mm(b.y1), u.suffix(), if plan.relative { format!(" ({})", tr("relative", "from the job origin")) } else { String::new() }));
+            ui.label(format!(
+                "X {:.1} – {:.1}, Y {:.1} – {:.1} {}{}",
+                u.from_mm(b.x0),
+                u.from_mm(b.x1),
+                u.from_mm(b.y0),
+                u.from_mm(b.y1),
+                u.suffix(),
+                if plan.relative { format!(" ({})", tr("relative", "from the job origin")) } else { String::new() }
+            ));
             ui.end_row();
         }
         ui.label(tr("peak-power", "Highest power"));
@@ -723,7 +1004,11 @@ fn start(plan: &Arc<ToolpathPlan>, job: &ControllerJob, file: &Option<String>, a
     }
     match buttons(ui, &[cancel(), (tr("start-now", "Start now"), ready)]) {
         Some(1) => {
-            if a.editor.project().repeat.enabled && file.is_none() { crate::production::start(a, plan.clone(), job.clone()); } else { crate::machine::start(a, plan, job.clone(), file.clone()); }
+            if a.editor.project().repeat.enabled && file.is_none() {
+                crate::production::start(a, plan.clone(), job.clone());
+            } else {
+                crate::machine::start(a, plan, job.clone(), file.clone());
+            }
             false
         }
         Some(_) => false,
@@ -745,7 +1030,14 @@ impl Default for PrintSetup {
         Self { black: true, scale: 100.0, fit: false, page: 0, landscape: false, margin: 10.0 }
     }
 }
-const PAGES: [(&str, f64, f64); 6] = [("A4", 210.0, 297.0), ("A3", 297.0, 420.0), ("A5", 148.0, 210.0), ("Letter", 215.9, 279.4), ("Legal", 215.9, 355.6), ("A2", 420.0, 594.0)];
+const PAGES: [(&str, f64, f64); 6] = [
+    ("A4", 210.0, 297.0),
+    ("A3", 297.0, 420.0),
+    ("A5", 148.0, 210.0),
+    ("Letter", 215.9, 279.4),
+    ("Legal", 215.9, 355.6),
+    ("A2", 420.0, 594.0),
+];
 /// The page as its own project, so that printing uses the tested PDF writer.
 pub fn print_project(p: &Project, bounds: Rect, s: &PrintSetup) -> Result<Project, String> {
     let (_, mut w, mut h) = PAGES[s.page];
@@ -773,7 +1065,11 @@ fn print(s: &mut PrintSetup, a: &mut App, ui: &mut Ui) -> bool {
     heading(ui, tr("print-title", "Print"));
     egui::Grid::new("print").num_columns(2).show(ui, |ui| {
         ui.label(tr("page", "Page"));
-        egui::ComboBox::from_id_salt("page").selected_text(PAGES[s.page].0).show_ui(ui, |ui| for (i, p) in PAGES.iter().enumerate() { ui.selectable_value(&mut s.page, i, p.0); });
+        egui::ComboBox::from_id_salt("page").selected_text(PAGES[s.page].0).show_ui(ui, |ui| {
+            for (i, p) in PAGES.iter().enumerate() {
+                ui.selectable_value(&mut s.page, i, p.0);
+            }
+        });
         ui.end_row();
         ui.label(tr("landscape", "Landscape"));
         ui.checkbox(&mut s.landscape, "");
@@ -828,15 +1124,31 @@ fn send_to_printer(pdf: &std::path::Path) -> Result<(), String> {
     let mut c = if cfg!(windows) {
         let mut c = std::process::Command::new("powershell");
         // The path is passed as data in an environment variable, never as script text.
-        c.args(["-NoProfile", "-NonInteractive", "-Command", "Start-Process -FilePath $env:TAGLIO_PRINT_FILE -Verb Print -ErrorAction Stop"]).env("TAGLIO_PRINT_FILE", pdf);
+        c.args([
+            "-NoProfile",
+            "-NonInteractive",
+            "-Command",
+            "Start-Process -FilePath $env:TAGLIO_PRINT_FILE -Verb Print -ErrorAction Stop",
+        ])
+        .env("TAGLIO_PRINT_FILE", pdf);
         c
     } else {
         let mut c = std::process::Command::new("lp");
         c.arg("--").arg(pdf);
         c
     };
-    let o = c.output().map_err(|e| format!("{}: {e}", tr("print-failed", "The print system could not be reached. Save the PDF and print it from another program")))?;
-    if o.status.success() { Ok(()) } else { Err(format!("{}\n{}", tr("print-failed", "The print system could not be reached. Save the PDF and print it from another program"), String::from_utf8_lossy(&o.stderr).lines().next().unwrap_or(""))) }
+    let o = c.output().map_err(|e| {
+        format!("{}: {e}", tr("print-failed", "The print system could not be reached. Save the PDF and print it from another program"))
+    })?;
+    if o.status.success() {
+        Ok(())
+    } else {
+        Err(format!(
+            "{}\n{}",
+            tr("print-failed", "The print system could not be reached. Save the PDF and print it from another program"),
+            String::from_utf8_lossy(&o.stderr).lines().next().unwrap_or("")
+        ))
+    }
 }
 // ----- tracing
 /// The settings a result belongs to, and the result.
@@ -903,9 +1215,21 @@ fn trace(t: &mut TraceState, a: &mut App, ui: &mut Ui) -> bool {
             }
         }
         match &t.result {
-            Some((_, Ok(p))) => { ui.weak(format!("{} {}, {} {}", p.contours.len(), tr("contours", "contours"), p.contours.iter().map(|c| c.nodes.len()).sum::<usize>(), tr("nodes", "nodes"))); }
-            Some((_, Err(e))) => { ui.colored_label(theme::DANGER, e); }
-            None => { ui.spinner(); }
+            Some((_, Ok(p))) => {
+                ui.weak(format!(
+                    "{} {}, {} {}",
+                    p.contours.len(),
+                    tr("contours", "contours"),
+                    p.contours.iter().map(|c| c.nodes.len()).sum::<usize>(),
+                    tr("nodes", "nodes")
+                ));
+            }
+            Some((_, Err(e))) => {
+                ui.colored_label(theme::DANGER, e);
+            }
+            None => {
+                ui.spinner();
+            }
         }
     });
     // Newest settings win; an outdated run is cancelled.
@@ -916,7 +1240,10 @@ fn trace(t: &mut TraceState, a: &mut App, ui: &mut Ui) -> bool {
         t.result = Some(r);
     }
     let key = format!("{:?}{}", t.s, t.center);
-    if t.result.as_ref().map(|r| &r.0) != Some(&key) && t.pending.as_ref() != Some(&key) && let Some(g) = t.gray.clone() {
+    if t.result.as_ref().map(|r| &r.0) != Some(&key)
+        && t.pending.as_ref() != Some(&key)
+        && let Some(g) = t.gray.clone()
+    {
         t.cancel.store(true, Ordering::Relaxed);
         t.cancel = Default::default();
         let (tx, rx) = std::sync::mpsc::channel();
@@ -933,10 +1260,15 @@ fn trace(t: &mut TraceState, a: &mut App, ui: &mut Ui) -> bool {
     let done = matches!(&t.result, Some((k, Ok(p))) if t.pending.is_none() && !p.is_empty() && !k.is_empty());
     match buttons(ui, &[cancel(), (tr("trace-do", "Trace"), done)]) {
         Some(1) => {
-            if let Some((_, Ok(p))) = &t.result && let Some(m) = a.editor.project().find(id).map(|s| s.transform) {
+            if let Some((_, Ok(p))) = &t.result
+                && let Some(m) = a.editor.project().find(id).map(|s| s.transform)
+            {
                 let path = (**p).clone();
                 if t.delete {
-                    a.edit("Trace", |p, _| { p.shapes.retain(|s| s.id != id); Ok(()) });
+                    a.edit("Trace", |p, _| {
+                        p.shapes.retain(|s| s.id != id);
+                        Ok(())
+                    });
                 }
                 let mut s = Shape::path(path, None);
                 s.transform = m;
@@ -960,15 +1292,78 @@ pub struct Maker {
 }
 type MakerKind = (&'static str, &'static str, &'static [(&'static str, &'static str, f64, f64, f64, bool)]);
 const MAKERS: [MakerKind; 9] = [
-    ("make-ring", "Ring", &[("d-outer", "Outer diameter", 40.0, 0.1, 5000.0, true), ("d-inner", "Inner diameter", 25.0, 0.05, 5000.0, true)]),
-    ("make-star", "Star", &[("tips", "Points", 5.0, 3.0, 200.0, false), ("r-outer", "Outer radius", 20.0, 0.1, 5000.0, true), ("r-inner", "Inner radius", 9.0, 0.05, 5000.0, true)]),
-    ("make-gear", "Gear", &[("module", "Module", 2.0, 0.1, 50.0, true), ("teeth", "Teeth", 20.0, 6.0, 400.0, false), ("pressure", "Pressure angle", 20.0, 10.0, 35.0, false), ("bore", "Bore diameter", 5.0, 0.0, 1000.0, true), ("backlash", "Backlash", 0.1, 0.0, 5.0, true)]),
+    (
+        "make-ring",
+        "Ring",
+        &[("d-outer", "Outer diameter", 40.0, 0.1, 5000.0, true), ("d-inner", "Inner diameter", 25.0, 0.05, 5000.0, true)],
+    ),
+    (
+        "make-star",
+        "Star",
+        &[
+            ("tips", "Points", 5.0, 3.0, 200.0, false),
+            ("r-outer", "Outer radius", 20.0, 0.1, 5000.0, true),
+            ("r-inner", "Inner radius", 9.0, 0.05, 5000.0, true),
+        ],
+    ),
+    (
+        "make-gear",
+        "Gear",
+        &[
+            ("module", "Module", 2.0, 0.1, 50.0, true),
+            ("teeth", "Teeth", 20.0, 6.0, 400.0, false),
+            ("pressure", "Pressure angle", 20.0, 10.0, 35.0, false),
+            ("bore", "Bore diameter", 5.0, 0.0, 1000.0, true),
+            ("backlash", "Backlash", 0.1, 0.0, 5.0, true),
+        ],
+    ),
     ("make-heart", "Heart", &[("width", "Width", 40.0, 0.1, 5000.0, true), ("height", "Height", 36.0, 0.1, 5000.0, true)]),
     ("make-slot", "Slot", &[("length", "Length", 30.0, 0.1, 5000.0, true), ("width", "Width", 6.0, 0.1, 5000.0, true)]),
-    ("make-cross", "Cross", &[("size", "Size", 30.0, 0.1, 5000.0, true), ("arm", "Arm width", 10.0, 0.1, 5000.0, true), ("radius", "Corner radius", 0.0, 0.0, 1000.0, true)]),
-    ("make-tag", "Tag with hole", &[("width", "Width", 50.0, 0.1, 5000.0, true), ("height", "Height", 25.0, 0.1, 5000.0, true), ("radius", "Corner radius", 4.0, 0.0, 1000.0, true), ("hole", "Hole diameter", 4.0, 0.1, 1000.0, true), ("hole-edge", "Hole to edge", 5.0, 0.0, 1000.0, true)]),
-    ("make-hinge", "Living hinge", &[("width", "Width", 60.0, 1.0, 5000.0, true), ("height", "Height", 40.0, 1.0, 5000.0, true), ("cut-length", "Cut length", 15.0, 0.1, 1000.0, true), ("bridge", "Bridge", 3.0, 0.05, 1000.0, true), ("line-gap", "Line distance", 1.5, 0.05, 1000.0, true)]),
-    ("make-box", "Finger-joint box", &[("width", "Width", 80.0, 5.0, 5000.0, true), ("depth", "Depth", 60.0, 5.0, 5000.0, true), ("height", "Height", 40.0, 5.0, 5000.0, true), ("thickness", "Material thickness", 3.0, 0.1, 100.0, true), ("finger", "Finger width", 10.0, 0.5, 1000.0, true), ("kerf", "Kerf", 0.15, 0.0, 2.0, true), ("clearance", "Clearance", 0.0, 0.0, 2.0, true), ("lid", "Lid (0 or 1)", 1.0, 0.0, 1.0, false)]),
+    (
+        "make-cross",
+        "Cross",
+        &[
+            ("size", "Size", 30.0, 0.1, 5000.0, true),
+            ("arm", "Arm width", 10.0, 0.1, 5000.0, true),
+            ("radius", "Corner radius", 0.0, 0.0, 1000.0, true),
+        ],
+    ),
+    (
+        "make-tag",
+        "Tag with hole",
+        &[
+            ("width", "Width", 50.0, 0.1, 5000.0, true),
+            ("height", "Height", 25.0, 0.1, 5000.0, true),
+            ("radius", "Corner radius", 4.0, 0.0, 1000.0, true),
+            ("hole", "Hole diameter", 4.0, 0.1, 1000.0, true),
+            ("hole-edge", "Hole to edge", 5.0, 0.0, 1000.0, true),
+        ],
+    ),
+    (
+        "make-hinge",
+        "Living hinge",
+        &[
+            ("width", "Width", 60.0, 1.0, 5000.0, true),
+            ("height", "Height", 40.0, 1.0, 5000.0, true),
+            ("cut-length", "Cut length", 15.0, 0.1, 1000.0, true),
+            ("bridge", "Bridge", 3.0, 0.05, 1000.0, true),
+            ("line-gap", "Line distance", 1.5, 0.05, 1000.0, true),
+        ],
+    ),
+    (
+        "make-box",
+        "Finger-joint box",
+        &[
+            ("width", "Width", 80.0, 5.0, 5000.0, true),
+            ("depth", "Depth", 60.0, 5.0, 5000.0, true),
+            ("height", "Height", 40.0, 5.0, 5000.0, true),
+            ("thickness", "Material thickness", 3.0, 0.1, 100.0, true),
+            ("finger", "Finger width", 10.0, 0.5, 1000.0, true),
+            ("kerf", "Kerf", 0.15, 0.0, 2.0, true),
+            ("clearance", "Clearance", 0.0, 0.0, 2.0, true),
+            ("lid", "Lid (0 or 1)", 1.0, 0.0, 1.0, false),
+        ],
+    ),
 ];
 fn make_shapes(kind: usize, v: &[f64]) -> taglio_production::Result<Vec<(String, PathData)>> {
     let one = |p: PathData| vec![(String::new(), p)];
@@ -982,7 +1377,16 @@ fn make_shapes(kind: usize, v: &[f64]) -> taglio_production::Result<Vec<(String,
         6 => one(ps::tag(v[0], v[1], v[2], v[3], v[4])?),
         7 => one(ps::living_hinge(Rect::new(0.0, 0.0, v[0], v[1]), v[2], v[3], v[4])?),
         _ => {
-            let b = ps::box_panels(&ps::BoxSpec { width: v[0], depth: v[1], height: v[2], thickness: v[3], finger: v[4], kerf: v[5], clearance: v[6], lid: v[7] >= 0.5 })?;
+            let b = ps::box_panels(&ps::BoxSpec {
+                width: v[0],
+                depth: v[1],
+                height: v[2],
+                thickness: v[3],
+                finger: v[4],
+                kerf: v[5],
+                clearance: v[6],
+                lid: v[7] >= 0.5,
+            })?;
             let at = ps::lay_out(&b, 4.0, 380.0);
             b.into_iter().zip(at).map(|(p, d)| (p.name, p.path.transformed(Affine::translate(d)))).collect()
         }
@@ -996,14 +1400,19 @@ fn draw_paths<'a>(ui: &mut Ui, h: f32, paths: impl Iterator<Item = &'a PathData>
     let o = r.rect.center();
     let st = egui::Stroke::new(1.2, ui.visuals().strong_text_color());
     for l in paths.flat_map(|p| p.flatten(0.3 / k)) {
-        let pts: Vec<_> = l.pts.iter().map(|q| o + egui::vec2(((q.x - b.center().x) * k) as f32, (-(q.y - b.center().y) * k) as f32)).collect();
+        let pts: Vec<_> =
+            l.pts.iter().map(|q| o + egui::vec2(((q.x - b.center().x) * k) as f32, (-(q.y - b.center().y) * k) as f32)).collect();
         p.add(if l.closed { egui::Shape::closed_line(pts, st) } else { egui::Shape::line(pts, st) });
     }
 }
 fn maker(m: &mut Maker, a: &mut App, ui: &mut Ui) -> bool {
     heading(ui, tr("shape-maker-title", "Shape maker"));
     let before = m.kind;
-    egui::ComboBox::from_id_salt("maker").selected_text(tr(MAKERS[m.kind].0, MAKERS[m.kind].1)).show_ui(ui, |ui| for (i, k) in MAKERS.iter().enumerate() { ui.selectable_value(&mut m.kind, i, tr(k.0, k.1)); });
+    egui::ComboBox::from_id_salt("maker").selected_text(tr(MAKERS[m.kind].0, MAKERS[m.kind].1)).show_ui(ui, |ui| {
+        for (i, k) in MAKERS.iter().enumerate() {
+            ui.selectable_value(&mut m.kind, i, tr(k.0, k.1));
+        }
+    });
     if m.v.is_empty() || m.kind != before {
         m.v = MAKERS[m.kind].2.iter().map(|f| f.2).collect();
     }
@@ -1012,14 +1421,20 @@ fn maker(m: &mut Maker, a: &mut App, ui: &mut Ui) -> bool {
         for (f, v) in MAKERS[m.kind].2.iter().zip(&mut m.v) {
             ui.label(tr(f.0, f.1));
             let n = Num::new(v).range(f.3, f.4);
-            if f.5 { n.length(u).show(ui) } else { n.decimals(1).show(ui) };
+            if f.5 {
+                n.length(u).show(ui)
+            } else {
+                n.decimals(1).show(ui)
+            };
             ui.end_row();
         }
     });
     let r = make_shapes(m.kind, &m.v);
     match &r {
         Ok(v) => draw_paths(ui, 200.0, v.iter().map(|p| &p.1)),
-        Err(e) => { ui.colored_label(theme::DANGER, e.to_string()); }
+        Err(e) => {
+            ui.colored_label(theme::DANGER, e.to_string());
+        }
     }
     match buttons(ui, &[cancel(), (tr("insert", "Insert"), r.is_ok())]) {
         Some(1) => {
@@ -1027,8 +1442,17 @@ fn maker(m: &mut Maker, a: &mut App, ui: &mut Ui) -> bool {
                 let c = a.editor.project().workspace_rect().center();
                 let b = taglio_document::geometry::union_bounds(v.iter().map(|p| p.1.bounds())).map_or(Point::ZERO, |b| b.center());
                 let d = c - b;
-                let mut s = if v.len() == 1 { v.into_iter().map(|p| Shape::path(p.1, None)).next() } else {
-                    let children = v.into_iter().map(|(n, p)| { let mut s = Shape::path(p, None); s.name = n; Arc::new(s) }).collect();
+                let mut s = if v.len() == 1 {
+                    v.into_iter().map(|p| Shape::path(p.1, None)).next()
+                } else {
+                    let children = v
+                        .into_iter()
+                        .map(|(n, p)| {
+                            let mut s = Shape::path(p, None);
+                            s.name = n;
+                            Arc::new(s)
+                        })
+                        .collect();
                     Some(Shape::new(ShapeKind::Group { children }, None))
                 };
                 if let Some(s) = s.take() {
@@ -1050,11 +1474,37 @@ pub struct Generator {
 }
 type Gen = (&'static str, &'static str, &'static [(&'static str, &'static str, f64)]);
 const GENS: [Gen; 6] = [
-    ("gen-material", "Material test (speed and power)", &[("from-speed", "Speed from (mm/s)", 10.0), ("to-speed", "Speed to (mm/s)", 100.0), ("steps", "Steps", 6.0), ("from-power", "Power from (%)", 10.0), ("to-power", "Power to (%)", 80.0), ("steps", "Steps", 6.0)]),
+    (
+        "gen-material",
+        "Material test (speed and power)",
+        &[
+            ("from-speed", "Speed from (mm/s)", 10.0),
+            ("to-speed", "Speed to (mm/s)", 100.0),
+            ("steps", "Steps", 6.0),
+            ("from-power", "Power from (%)", 10.0),
+            ("to-power", "Power to (%)", 80.0),
+            ("steps", "Steps", 6.0),
+        ],
+    ),
     ("gen-interval", "Line interval test", &[("from", "From (mm)", 0.05), ("to", "To (mm)", 0.2), ("steps", "Steps", 6.0)]),
     ("gen-focus", "Focus test", &[("from", "From (mm)", -3.0), ("to", "To (mm)", 3.0), ("steps", "Steps", 7.0)]),
-    ("gen-kerf", "Kerf comb", &[("thickness-mm", "Material thickness (mm)", 3.0), ("from", "From (mm)", 0.0), ("to", "To (mm)", 0.3), ("steps", "Steps", 7.0)]),
-    ("gen-pulse", "Galvo material test (frequency and pulse)", &[("from-khz", "Frequency from (kHz)", 20.0), ("to-khz", "Frequency to (kHz)", 80.0), ("steps", "Steps", 5.0), ("from-ns", "Pulse from (ns)", 20.0), ("to-ns", "Pulse to (ns)", 200.0), ("steps", "Steps", 5.0)]),
+    (
+        "gen-kerf",
+        "Kerf comb",
+        &[("thickness-mm", "Material thickness (mm)", 3.0), ("from", "From (mm)", 0.0), ("to", "To (mm)", 0.3), ("steps", "Steps", 7.0)],
+    ),
+    (
+        "gen-pulse",
+        "Galvo material test (frequency and pulse)",
+        &[
+            ("from-khz", "Frequency from (kHz)", 20.0),
+            ("to-khz", "Frequency to (kHz)", 80.0),
+            ("steps", "Steps", 5.0),
+            ("from-ns", "Pulse from (ns)", 20.0),
+            ("to-ns", "Pulse to (ns)", 200.0),
+            ("steps", "Steps", 5.0),
+        ],
+    ),
     ("gen-field", "Lens field test", &[("field", "Field size (mm)", 100.0), ("points", "Points per side", 3.0)]),
 ];
 fn generate(g: &Generator) -> taglio_production::Result<Project> {
@@ -1073,7 +1523,11 @@ fn generate(g: &Generator) -> taglio_production::Result<Project> {
 fn generator(g: &mut Generator, a: &mut App, ui: &mut Ui) -> bool {
     heading(ui, tr("generators-title", "Test pattern"));
     let before = g.kind;
-    egui::ComboBox::from_id_salt("gen").width(300.0).selected_text(tr(GENS[g.kind].0, GENS[g.kind].1)).show_ui(ui, |ui| for (i, k) in GENS.iter().enumerate() { ui.selectable_value(&mut g.kind, i, tr(k.0, k.1)); });
+    egui::ComboBox::from_id_salt("gen").width(300.0).selected_text(tr(GENS[g.kind].0, GENS[g.kind].1)).show_ui(ui, |ui| {
+        for (i, k) in GENS.iter().enumerate() {
+            ui.selectable_value(&mut g.kind, i, tr(k.0, k.1));
+        }
+    });
     if g.v.is_empty() || g.kind != before {
         g.v = GENS[g.kind].2.iter().map(|f| f.2).collect();
         g.base = ProcessSettings::with_mode(if matches!(g.kind, 0 | 1 | 4) { ProcessMode::Fill } else { ProcessMode::Line });
@@ -1105,7 +1559,9 @@ fn generator(g: &mut Generator, a: &mut App, ui: &mut Ui) -> bool {
                 draw_paths(ui, 260.0, paths.iter());
                 ui.label(&p.notes);
             }
-            Err(e) => { ui.colored_label(theme::DANGER, e.to_string()); }
+            Err(e) => {
+                ui.colored_label(theme::DANGER, e.to_string());
+            }
         }
     });
     ui.weak(tr("gen-hint", "The pattern becomes normal artwork with its own operations. Preview it, then start it like any job."));
@@ -1124,7 +1580,9 @@ fn generator(g: &mut Generator, a: &mut App, ui: &mut Ui) -> bool {
                 } else {
                     let off = (5.0, 5.0);
                     a.edit("Insert test pattern", |p, sel| {
-                        *sel = taglio_library::art::insert_fragment(&q, p, off, taglio_library::art::OperationPolicy::AddNew).into_iter().collect();
+                        *sel = taglio_library::art::insert_fragment(&q, p, off, taglio_library::art::OperationPolicy::AddNew)
+                            .into_iter()
+                            .collect();
                         taglio_library::checklist::append_note(&mut p.notes, &q.notes, clock());
                         Ok(())
                     });

@@ -51,7 +51,18 @@ fn s1_from_svg_and_photo_to_the_simulator() {
     std::fs::write(&svg, SVG).unwrap();
     let got = taglio_io::import(&svg, &Default::default(), &mut go).unwrap();
     let mut e = Editor::new(got.project);
-    assert_eq!(e.project().shapes.iter().map(|s| { let mut n = 0; s.walk(&mut |s| n += usize::from(!s.is_container())); n }).sum::<usize>(), 2);
+    assert_eq!(
+        e.project()
+            .shapes
+            .iter()
+            .map(|s| {
+                let mut n = 0;
+                s.walk(&mut |s| n += usize::from(!s.is_container()));
+                n
+            })
+            .sum::<usize>(),
+        2
+    );
 
     // Edit a node of the imported outline.
     e.select_all();
@@ -101,7 +112,10 @@ fn s1_from_svg_and_photo_to_the_simulator() {
     .unwrap();
     let d = device();
     let plan = plan(&e, &d, &text);
-    assert!(plan.moves.iter().any(|m| matches!(m.kind, MoveKind::Raster { .. })) && plan.moves.iter().any(|m| matches!(m.kind, MoveKind::Cut { .. })));
+    assert!(
+        plan.moves.iter().any(|m| matches!(m.kind, MoveKind::Raster { .. }))
+            && plan.moves.iter().any(|m| matches!(m.kind, MoveKind::Cut { .. }))
+    );
     // The preview runs from the first to the last move.
     let end = taglio_planner::preview::at_time(&plan, f64::MAX);
     assert_eq!(end.position, plan.moves.last().unwrap().to);
@@ -118,13 +132,16 @@ fn s2_array_with_variable_text_nests_and_survives_saving() {
     let text = TextEngine::empty();
     let mut p = Project::new(400.0, 400.0);
     let o = op(&mut p, ProcessMode::Line, |_| {});
-    p.variables.csv = Some(taglio_text::variables::load_csv("names.csv", b"name;size\nAnna;S\nBruno;M\nCarla;L\nDario;S\n", true, None).unwrap());
+    p.variables.csv =
+        Some(taglio_text::variables::load_csv("names.csv", b"name;size\nAnna;S\nBruno;M\nCarla;L\nDario;S\n", true, None).unwrap());
     let label = TextShape { text: "{csv:name} {serial:03}".into(), font: "Taglio Stroke".into(), height: 5.0, ..Default::default() };
     let frame = ShapeKind::Rect { width: 50.0, height: 15.0, radius: 2.0 };
     let children = vec![Arc::new(Shape::new(frame, Some(o))), Arc::new(Shape::new(ShapeKind::Text(label), Some(o)).at(-21.0, -2.5))];
     let source = vec![Arc::new(Shape::new(ShapeKind::Group { children }, None))];
     let layout = ArrayLayout::Grid(GridLayout { columns: 2, rows: 2, ..Default::default() });
-    p.shapes.push(Arc::new(Shape::new(ShapeKind::Array(ArrayShape { source, layout, removed: vec![], variable_step: 1 }), None).at(10.0, 10.0)));
+    p.shapes.push(Arc::new(
+        Shape::new(ShapeKind::Array(ArrayShape { source, layout, removed: vec![], variable_step: 1 }), None).at(10.0, 10.0),
+    ));
     let texts = |p: &Project| -> Vec<String> {
         let mut v = vec![];
         for s in &p.shapes {
@@ -166,7 +183,10 @@ fn s2_array_with_variable_text_nests_and_survives_saving() {
         Ok(())
     })
     .unwrap();
-    let boxes: Vec<Rect> = { let r = Resolver::new(&text, e.project(), NOW); e.project().shapes.iter().map(|s| r.bounds(s).unwrap()).collect() };
+    let boxes: Vec<Rect> = {
+        let r = Resolver::new(&text, e.project(), NOW);
+        e.project().shapes.iter().map(|s| r.bounds(s).unwrap()).collect()
+    };
     for (i, a) in boxes.iter().enumerate() {
         assert!(boxes[i + 1..].iter().all(|b| a.intersect(*b).is_zero_area()), "{boxes:?}");
     }
@@ -207,7 +227,8 @@ fn s3_multi_pass_cut_from_a_selection() {
     assert!(plan.moves.iter().all(|m| m.shape.is_none_or(|s| s == id)));
     // In every pass the hole comes before the outline.
     for pass in 0..3 {
-        let cuts: Vec<Point> = plan.moves.iter().filter(|m| m.block == pass && matches!(m.kind, MoveKind::Cut { .. })).map(|m| m.to).collect();
+        let cuts: Vec<Point> =
+            plan.moves.iter().filter(|m| m.block == pass && matches!(m.kind, MoveKind::Cut { .. })).map(|m| m.to).collect();
         let c = plan.placement * Point::new(130.0, 120.0);
         let near = |q: &Point| q.distance(c) < 9.0;
         let first_far = cuts.iter().position(|q| !near(q)).unwrap();
@@ -223,7 +244,13 @@ fn raster_project() -> Project {
     let mut p = Project::new(400.0, 400.0);
     let o = op(&mut p, ProcessMode::Image, |l| l.fill.interval = Mm(0.25));
     let res = p.add_resource(Resource::new("photo.png", None, photo(160, 120)));
-    p.shapes.push(Arc::new(Shape::new(ShapeKind::Bitmap(BitmapShape { image: res, width: 40.0, height: 30.0, settings: Default::default(), mask: None, crop: None }), Some(o)).at(50.0, 50.0)));
+    p.shapes.push(Arc::new(
+        Shape::new(
+            ShapeKind::Bitmap(BitmapShape { image: res, width: 40.0, height: 30.0, settings: Default::default(), mask: None, crop: None }),
+            Some(o),
+        )
+        .at(50.0, 50.0),
+    ));
     p
 }
 #[test]
@@ -232,7 +259,10 @@ fn s4_alarm_and_lost_connection_during_a_raster() {
     let p = raster_project();
     let d = device();
     let plan = plan_of(&p, &Selection::default(), &d, &text);
-    for (faults, want) in [(FaultPlan { alarm_at: Some(300), ..Default::default() }, State::Alarm), (FaultPlan { disconnect_after: Some(300), ..Default::default() }, State::Uncertain)] {
+    for (faults, want) in [
+        (FaultPlan { alarm_at: Some(300), ..Default::default() }, State::Alarm),
+        (FaultPlan { disconnect_after: Some(300), ..Default::default() }, State::Uncertain),
+    ] {
         let mut m = Rig::new(d.clone(), faults);
         m.start(&plan, &p);
         m.until("the failure", |r| r.outcome().is_some());
@@ -247,7 +277,17 @@ fn s4_alarm_and_lost_connection_during_a_raster() {
         assert!(m.e.snapshot().needs_reconcile || m.e.state() == want, "{:?}", m.e.snapshot());
         let job = encode(&plan, &d);
         let s = m.e.snapshot();
-        assert!(confirm_start(&StartRequest { job: &job, plan: &plan, current_project_hash: &p.plan_hash(), device: &d, session: &s, checklist_done: true }).is_err());
+        assert!(
+            confirm_start(&StartRequest {
+                job: &job,
+                plan: &plan,
+                current_project_hash: &p.plan_hash(),
+                device: &d,
+                session: &s,
+                checklist_done: true
+            })
+            .is_err()
+        );
         let log: Vec<&str> = m.e.audit().iter().map(|a| a.detail.as_str()).collect();
         let word = if want == State::Alarm { "alarm" } else { "connection" };
         assert!(log.iter().any(|t| t.to_lowercase().contains(word)), "{log:#?}");
@@ -261,8 +301,20 @@ fn s5_camera_overlay_and_print_and_cut() {
     let middle = Point::new(60.0, 37.5);
     let mut views = vec![];
     let mut camera = String::new();
-    for (i, (tx, ty, spin)) in [(0.0, 0.0, 0.0), (25.0, 0.0, 5.0), (-25.0, 5.0, 0.0), (5.0, 25.0, 0.0), (0.0, -25.0, 10.0), (18.0, 18.0, 0.0)].into_iter().enumerate() {
-        let mut c = SyntheticCamera::new("overhead", 800, 600, lens, Pose::looking_at(middle, 220.0, tx, ty, spin), source::pattern_scene(spec, Point::ZERO)).unwrap();
+    for (i, (tx, ty, spin)) in
+        [(0.0, 0.0, 0.0), (25.0, 0.0, 5.0), (-25.0, 5.0, 0.0), (5.0, 25.0, 0.0), (0.0, -25.0, 10.0), (18.0, 18.0, 0.0)]
+            .into_iter()
+            .enumerate()
+    {
+        let mut c = SyntheticCamera::new(
+            "overhead",
+            800,
+            600,
+            lens,
+            Pose::looking_at(middle, 220.0, tx, ty, spin),
+            source::pattern_scene(spec, Point::ZERO),
+        )
+        .unwrap();
         camera = c.list().unwrap()[0].id.clone();
         c.open(&camera).unwrap();
         views.push(View::detect(format!("view {i}"), &c.grab().unwrap(), &spec).unwrap());
@@ -273,7 +325,15 @@ fn s5_camera_overlay_and_print_and_cut() {
     // Camera over the machine: find the marks and place artwork on a spot seen in the picture.
     let marks = MarkerLayout::grid(Rect::new(50.0, 50.0, 250.0, 200.0), 3, 3, 10.0).unwrap();
     let scene = marks.clone();
-    let mut c = SyntheticCamera::new("overhead", 800, 600, lens, Pose::looking_at(Point::new(150.0, 125.0), 260.0, 4.0, -3.0, 1.0), Arc::new(move |p| if scene.is_dark(p) { [20; 3] } else { [235; 3] })).unwrap();
+    let mut c = SyntheticCamera::new(
+        "overhead",
+        800,
+        600,
+        lens,
+        Pose::looking_at(Point::new(150.0, 125.0), 260.0, 4.0, -3.0, 1.0),
+        Arc::new(move |p| if scene.is_dark(p) { [20; 3] } else { [235; 3] }),
+    )
+    .unwrap();
     c.open(&camera).unwrap();
     let shot = c.grab().unwrap();
     let px = detect_markers(&shot, &marks, &cal.intrinsics, 0).unwrap();
@@ -291,7 +351,12 @@ fn s5_camera_overlay_and_print_and_cut() {
     // The print lies turned by 10 degrees and is 1 % too large.
     let truth = Affine::translate((30.0, -10.0)) * Affine::rotate(10f64.to_radians()) * Affine::scale(1.01);
     let targets = [Point::new(100.0, 60.0), Point::new(300.0, 160.0)];
-    p.print_and_cut = PrintAndCut { enabled: true, design_targets: targets.map(Some), machine_targets: targets.map(|t| Some(truth * t)), allow_scaling: true };
+    p.print_and_cut = PrintAndCut {
+        enabled: true,
+        design_targets: targets.map(Some),
+        machine_targets: targets.map(|t| Some(truth * t)),
+        allow_scaling: true,
+    };
     let fit = print_and_cut(&p.print_and_cut, &Default::default()).unwrap();
     assert!((fit.rotation_deg - 10.0).abs() < 1e-6 && (fit.scale - 1.01).abs() < 1e-6 && fit.residual_mm < 1e-6);
     let d = device();
@@ -341,7 +406,9 @@ fn s6_rotary_and_a_cancelled_serial_batch() {
     };
     let mut todo = run.handle(Step::Start).unwrap();
     for _ in 0..2 {
-        let Some(Action::StartItem { index, serial_offset }) = todo.iter().find(|a| matches!(a, Action::StartItem { .. })).cloned() else { panic!("{todo:?}") };
+        let Some(Action::StartItem { index, serial_offset }) = todo.iter().find(|a| matches!(a, Action::StartItem { .. })).cloned() else {
+            panic!("{todo:?}")
+        };
         mark(&mut m, serial_offset);
         todo = run.handle(Step::ItemCompleted { index }).unwrap();
     }
@@ -353,7 +420,11 @@ fn s6_rotary_and_a_cancelled_serial_batch() {
     assert_eq!((run.completed(), run.counter()), (2, 2));
     assert_ne!(run.state(), BatchState::Running);
     // The part was not finished, so it is marked again with the same number.
-    let mut todo = if run.pending_decision().is_some() { run.handle(Step::Decide(Decision::Retry)).unwrap() } else { run.handle(Step::Start).unwrap() };
+    let mut todo = if run.pending_decision().is_some() {
+        run.handle(Step::Decide(Decision::Retry)).unwrap()
+    } else {
+        run.handle(Step::Start).unwrap()
+    };
     while let Some(Action::StartItem { index, serial_offset }) = todo.iter().find(|a| matches!(a, Action::StartItem { .. })).cloned() {
         mark(&mut m, serial_offset);
         todo = run.handle(Step::ItemCompleted { index }).unwrap();
@@ -374,7 +445,10 @@ fn s7_unsupported_devices_and_formats_say_so() {
         let e = adapters::encode(&plan, &d, &ProfileSet::builtin(), &EncodeOptions::default()).unwrap_err().to_string();
         assert!(e.contains(&a.descriptor().name), "{e}");
         assert!(adapters::session(&d, &ProfileSet::builtin(), Default::default()).is_err());
-        assert!(!a.descriptor().support.is_empty() && a.descriptor().support.values().all(|l| matches!(l, SupportLevel::Unsupported(r) if !r.is_empty())));
+        assert!(
+            !a.descriptor().support.is_empty()
+                && a.descriptor().support.values().all(|l| matches!(l, SupportLevel::Unsupported(r) if !r.is_empty()))
+        );
     }
     assert!(n >= 12);
     // Proprietary files: a clear refusal and no file.

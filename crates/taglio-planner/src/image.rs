@@ -1,8 +1,8 @@
 //! Raster engraving of bitmaps and reliefs.
-use std::result::Result;
 use crate::collect::Item;
 use crate::fill::{scan_spans, unit};
 use crate::{Builder, PlanError, power};
+use std::result::Result;
 use taglio_document::device::{Capability, DeviceProfile};
 use taglio_document::geometry::{Affine, PathData, Point, Vec2};
 use taglio_document::plan::*;
@@ -17,7 +17,15 @@ struct Grid {
     cols: usize,
     rows: usize,
 }
-pub fn raster(b: &mut Builder, p: &Project, dev: &DeviceProfile, op: &Operation, l: &ProcessSettings, items: &[&Item], block: &dyn Fn(u32) -> Block) -> Result<(), PlanError> {
+pub fn raster(
+    b: &mut Builder,
+    p: &Project,
+    dev: &DeviceProfile,
+    op: &Operation,
+    l: &ProcessSettings,
+    items: &[&Item],
+    block: &dyn Fn(u32) -> Block,
+) -> Result<(), PlanError> {
     let mut prepared = vec![];
     for it in items.iter().filter(|i| i.shape.is_raster()) {
         let id = it.shape.id;
@@ -26,8 +34,16 @@ pub fn raster(b: &mut Builder, p: &Project, dev: &DeviceProfile, op: &Operation,
             ShapeKind::Bitmap(x) => {
                 let mut m = x.mask.clone().unwrap_or_default();
                 if let Some(c) = x.crop {
-                    m = if m.is_empty() { PathData::rect(c, 0.0) } else {
-                        taglio_document::geometry::boolean::boolean(&m, &PathData::rect(c, 0.0), taglio_document::geometry::boolean::BoolOp::Intersect, 0.01).unwrap_or_default()
+                    m = if m.is_empty() {
+                        PathData::rect(c, 0.0)
+                    } else {
+                        taglio_document::geometry::boolean::boolean(
+                            &m,
+                            &PathData::rect(c, 0.0),
+                            taglio_document::geometry::boolean::BoolOp::Intersect,
+                            0.01,
+                        )
+                        .unwrap_or_default()
                     };
                     if m.is_empty() {
                         continue;
@@ -40,11 +56,25 @@ pub fn raster(b: &mut Builder, p: &Project, dev: &DeviceProfile, op: &Operation,
         };
         let continuous = matches!(settings.dither, Dither::Grayscale | Dither::DepthSlices);
         if settings.dither == Dither::Grayscale && dev.adapter != "offline" && !dev.can(Capability::GrayscaleRaster) {
-            b.diag(Severity::Error, "grayscale_unsupported", format!("'{label}': {} cannot change power within a line", dev.name), "Choose a dithering method", Some(id), Some(op.id));
+            b.diag(
+                Severity::Error,
+                "grayscale_unsupported",
+                format!("'{label}': {} cannot change power within a line", dev.name),
+                "Choose a dithering method",
+                Some(id),
+                Some(op.id),
+            );
             continue;
         }
         let Some(r) = p.resources.get(&res).filter(|r| !r.is_missing()) else {
-            b.diag(Severity::Error, "missing_image", format!("The file for '{label}' is missing"), "Relink the image", Some(id), Some(op.id));
+            b.diag(
+                Severity::Error,
+                "missing_image",
+                format!("The file for '{label}' is missing"),
+                "Relink the image",
+                Some(id),
+                Some(op.id),
+            );
             continue;
         };
         let g = grid(it, w, h, l.fill.interval.0, l.fill.angle.0);
@@ -60,7 +90,14 @@ pub fn raster(b: &mut Builder, p: &Project, dev: &DeviceProfile, op: &Operation,
                 prepared.push((s, g, continuous, settings.dither, id));
             }
             Err(RasterError::Cancelled) => return Err(PlanError::Cancelled),
-            Err(e) => b.diag(Severity::Error, "image_failed", format!("'{label}' in '{}': {e}", op.name), "Reduce the resolution or replace the image", Some(id), Some(op.id)),
+            Err(e) => b.diag(
+                Severity::Error,
+                "image_failed",
+                format!("'{label}' in '{}': {e}", op.name),
+                "Reduce the resolution or replace the image",
+                Some(id),
+                Some(op.id),
+            ),
         }
     }
     if prepared.is_empty() {
@@ -71,12 +108,23 @@ pub fn raster(b: &mut Builder, p: &Project, dev: &DeviceProfile, op: &Operation,
         b.blocks.push(block(pass));
         for (s, g, continuous, dither, id) in &prepared {
             let sliced;
-            let s = if *dither == Dither::DepthSlices { sliced = taglio_raster::slice_pass(s, pass, l.passes); &sliced } else { s };
+            let s = if *dither == Dither::DepthSlices {
+                sliced = taglio_raster::slice_pass(s, pass, l.passes);
+                &sliced
+            } else {
+                s
+            };
             let map = |v: u8| -> Power {
                 match (v, *continuous) {
                     (0, _) => 0,
                     (v, true) => (lo as f64 + (hi - lo) as f64 * v as f64 / 255.0).round() as Power,
-                    (v, false) => if v >= 128 { hi } else { 0 },
+                    (v, false) => {
+                        if v >= 128 {
+                            hi
+                        } else {
+                            0
+                        }
+                    }
                 }
             };
             scan(b, l, s, g, &map, *id)?;
@@ -108,7 +156,16 @@ fn grid(it: &Item, w: f64, h: f64, step: f64, angle: f64) -> Grid {
     Grid { origin: (u * u0 + v * v0).to_point(), u: u * step, v: v * step, cols, rows }
 }
 #[allow(clippy::too_many_arguments)]
-fn shade(it: &Item, bytes: &[u8], w: f64, h: f64, s: &ImageSettings, g: &Grid, angle: f64, tick: &mut dyn FnMut(f64) -> bool) -> Result<Shade, RasterError> {
+fn shade(
+    it: &Item,
+    bytes: &[u8],
+    w: f64,
+    h: f64,
+    s: &ImageSettings,
+    g: &Grid,
+    angle: f64,
+    tick: &mut dyn FnMut(f64) -> bool,
+) -> Result<Shade, RasterError> {
     let render = |s: &ImageSettings, cols, rows, tick: &mut dyn FnMut(f64) -> bool| match &it.shape.kind {
         ShapeKind::Model(m) => taglio_raster::render_model(bytes, &ModelShape { settings: s.clone(), ..m.clone() }, cols, rows, tick),
         _ => taglio_raster::render_bitmap(bytes, s, w, h, cols, rows, tick),
@@ -133,8 +190,11 @@ fn shade(it: &Item, bytes: &[u8], w: f64, h: f64, s: &ImageSettings, g: &Grid, a
             }
             let (x0, y0) = (x.floor(), y.floor());
             let (fx, fy) = (x - x0, y - y0);
-            let get = |i: f64, j: f64| tone.data[(j.clamp(0.0, rows as f64 - 1.0) as usize) * cols + i.clamp(0.0, cols as f64 - 1.0) as usize] as f64;
-            let v = (get(x0, y0) * (1.0 - fx) + get(x0 + 1.0, y0) * fx) * (1.0 - fy) + (get(x0, y0 + 1.0) * (1.0 - fx) + get(x0 + 1.0, y0 + 1.0) * fx) * fy;
+            let get = |i: f64, j: f64| {
+                tone.data[(j.clamp(0.0, rows as f64 - 1.0) as usize) * cols + i.clamp(0.0, cols as f64 - 1.0) as usize] as f64
+            };
+            let v = (get(x0, y0) * (1.0 - fx) + get(x0 + 1.0, y0) * fx) * (1.0 - fy)
+                + (get(x0, y0 + 1.0) * (1.0 - fx) + get(x0 + 1.0, y0 + 1.0) * fx) * fy;
             data[r * g.cols + k] = v.round() as u8;
         }
     }
@@ -143,7 +203,13 @@ fn shade(it: &Item, bytes: &[u8], w: f64, h: f64, s: &ImageSettings, g: &Grid, a
         return Ok(turned);
     }
     let png = taglio_raster::encode_png(&turned)?;
-    let neutral = ImageSettings { dither: s.dither, threshold: s.threshold, halftone_lpi: s.halftone_lpi, halftone_angle: s.halftone_angle, ..Default::default() };
+    let neutral = ImageSettings {
+        dither: s.dither,
+        threshold: s.threshold,
+        halftone_lpi: s.halftone_lpi,
+        halftone_angle: s.halftone_angle,
+        ..Default::default()
+    };
     taglio_raster::render_bitmap(&png, &neutral, g.cols as f64 * step, g.rows as f64 * step, g.cols, g.rows, tick)
 }
 /// Clear every cell whose centre lies outside the mask.

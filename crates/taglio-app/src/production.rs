@@ -41,7 +41,9 @@ fn send(a: &mut App, e: Event) {
     let r = run.handle(e);
     let state = run.state();
     // The journal must be on disk before anything moves.
-    let saved = run.to_json().map_err(|e| e.to_string()).and_then(|j| taglio_library::store::write_atomic(&journal(a), j.as_bytes(), taglio_library::store::Previous::Keep).map_err(|e| e.to_string()));
+    let saved = run.to_json().map_err(|e| e.to_string()).and_then(|j| {
+        taglio_library::store::write_atomic(&journal(a), j.as_bytes(), taglio_library::store::Previous::Keep).map_err(|e| e.to_string())
+    });
     a.production.run = Some(run);
     let Some(actions) = a.report(r) else { return };
     if let Err(e) = saved {
@@ -64,22 +66,42 @@ fn act(a: &mut App, x: Action) {
             a.production.item = Some((index, serial_offset));
             item(a, index, serial_offset);
         }
-        Action::PauseItem => { crate::machine::command(a, Command::Pause); }
-        Action::ResumeItem => { crate::machine::command(a, Command::Resume); }
-        Action::Stop => { crate::machine::command(a, Command::Stop); }
+        Action::PauseItem => {
+            crate::machine::command(a, Command::Pause);
+        }
+        Action::ResumeItem => {
+            crate::machine::command(a, Command::Resume);
+        }
+        Action::Stop => {
+            crate::machine::command(a, Command::Stop);
+        }
         Action::Feed { movement, .. } => feed(a, &movement),
-        Action::Wait { millis } => a.production.waiting = Some(Instant::now() + Duration::from_secs_f64((millis / 1000.0).clamp(0.0, 600.0))),
+        Action::Wait { millis } => {
+            a.production.waiting = Some(Instant::now() + Duration::from_secs_f64((millis / 1000.0).clamp(0.0, 600.0)))
+        }
         Action::WatchInput { number } => a.production.watch = Some(number),
         Action::PromptOperator(p) => a.production.prompt = Some(p),
-        Action::WriteCounter { value } => { a.edit("Counter", |p, _| { p.repeat.counter = value; Ok(()) }); }
+        Action::WriteCounter { value } => {
+            a.edit("Counter", |p, _| {
+                p.repeat.counter = value;
+                Ok(())
+            });
+        }
         Action::Finished { completed, skipped } => {
             let sim = a.machine.is_simulator();
             if a.editor.project().variables.auto_advance && !sim {
                 let v = serial(&a.production.base, a.editor.project().repeat.counter);
-                a.edit("Advance serial numbers", |p, _| { p.variables = v; Ok(()) });
+                a.edit("Advance serial numbers", |p, _| {
+                    p.variables = v;
+                    Ok(())
+                });
             }
             let label = if sim { format!("{}: ", taglio_device::SIMULATOR_LABEL) } else { String::new() };
-            a.info(format!("{label}{} {completed}, {} {skipped}", tr("batch-done", "Run finished. Parts:"), tr("batch-skipped", "skipped:")));
+            a.info(format!(
+                "{label}{} {completed}, {} {skipped}",
+                tr("batch-done", "Run finished. Parts:"),
+                tr("batch-skipped", "skipped:")
+            ));
         }
     }
 }
@@ -103,7 +125,7 @@ fn item(a: &mut App, index: u32, offset: u32) {
         let r = (|| {
             let plan = crate::app::make_plan(&p, &sel, &dev, &text, &now, origin, &mut |s, f| rep.tick(s, f))?;
             if let Some(d) = plan.diagnostics.iter().find(|d| d.severity == taglio_document::plan::Severity::Error) {
-                return Err(d.message.clone());
+                return Err(crate::messages::localize(&d.message));
             }
             let o = EncodeOptions { origin: Some(crate::machine::origin_of(p.job.start)), arc_tolerance: p.optimization.curve_tolerance };
             let job = taglio_device::adapters::encode(&plan, &dev, &set, &o).map_err(|e| e.to_string())?;
@@ -130,8 +152,15 @@ fn begin(a: &mut App, hash: &str, offset: u32, plan: &ToolpathPlan, job: Control
     }
     let s = a.machine.session().ok_or_else(|| tr("why-connect", "Connect to a machine first").into_owned())?;
     // The operator confirmed the checklist for the whole run in the start dialog.
-    let token = confirm_start(&StartRequest { job: &job, plan, current_project_hash: hash, device: &a.device(), session: &s.snapshot(), checklist_done: true })
-        .map_err(|e| e.0.iter().map(|f| f.message.clone()).collect::<Vec<_>>().join("; "))?;
+    let token = confirm_start(&StartRequest {
+        job: &job,
+        plan,
+        current_project_hash: hash,
+        device: &a.device(),
+        session: &s.snapshot(),
+        checklist_done: true,
+    })
+    .map_err(|e| e.0.iter().map(|f| crate::messages::localize(&f.message)).collect::<Vec<_>>().join("; "))?;
     s.start_job(job, token).map_err(|e| e.to_string())
 }
 fn feed(a: &mut App, m: &FeedMove) {
@@ -139,7 +168,15 @@ fn feed(a: &mut App, m: &FeedMove) {
         Axis::X => [m.distance, 0.0, 0.0],
         Axis::Y => [0.0, m.distance, 0.0],
         Axis::Z => [0.0, 0.0, m.distance],
-        Axis::A => return send(a, Event::Fault(tr("feeder-a", "this machine connection cannot move the A axis; choose another axis or load parts by hand").into_owned())),
+        Axis::A => {
+            return send(
+                a,
+                Event::Fault(
+                    tr("feeder-a", "this machine connection cannot move the A axis; choose another axis or load parts by hand")
+                        .into_owned(),
+                ),
+            );
+        }
     };
     if crate::machine::command(a, Command::Jog { delta, speed: m.speed }) {
         a.production.feeding = Some(Instant::now());
@@ -227,7 +264,12 @@ pub fn batch_bar(a: &mut App, ui: &mut Ui) {
     };
     let (state, done, skipped) = (r.state(), r.completed(), r.skipped());
     let fault = r.fault().map(str::to_owned);
-    ui.strong(format!("{} {done} / {}{}", tr("batch-parts", "Parts"), p.count, if skipped > 0 { format!(" ({} {skipped})", tr("batch-skipped", "skipped:")) } else { String::new() }));
+    ui.strong(format!(
+        "{} {done} / {}{}",
+        tr("batch-parts", "Parts"),
+        p.count,
+        if skipped > 0 { format!(" ({} {skipped})", tr("batch-skipped", "skipped:")) } else { String::new() }
+    ));
     ui.label(match state {
         BatchState::Idle => tr("batch-idle", "Not started"),
         BatchState::WaitingTrigger => tr("batch-waiting", "Waiting for the next part"),
@@ -252,11 +294,17 @@ pub fn batch_bar(a: &mut App, ui: &mut Ui) {
         }
         Some(Prompt::Decide { message, options }) => {
             ui.colored_label(theme::WARN, message);
-            ui.horizontal(|ui| for d in options {
-                let t = match d { taglio_production::Decision::Retry => tr("batch-retry", "Mark this part again"), taglio_production::Decision::Skip => tr("batch-skip", "Skip this part"), taglio_production::Decision::Abort => tr("batch-abort", "End the run") };
-                if ui.button(t).clicked() {
-                    a.production.prompt = None;
-                    send(a, Event::Decide(d));
+            ui.horizontal(|ui| {
+                for d in options {
+                    let t = match d {
+                        taglio_production::Decision::Retry => tr("batch-retry", "Mark this part again"),
+                        taglio_production::Decision::Skip => tr("batch-skip", "Skip this part"),
+                        taglio_production::Decision::Abort => tr("batch-abort", "End the run"),
+                    };
+                    if ui.button(t).clicked() {
+                        a.production.prompt = None;
+                        send(a, Event::Decide(d));
+                    }
                 }
             });
         }
@@ -291,7 +339,9 @@ fn recover(a: &mut App, ui: &mut Ui) {
     ui.horizontal(|ui| {
         let ready = crate::machine::why_not_ready(a);
         if ui.add_enabled(ready.is_none(), egui::Button::new(tr("batch-continue", "Look at it and decide"))).clicked() {
-            let r = std::fs::read_to_string(journal(a)).map_err(|e| e.to_string()).and_then(|j| BatchRunner::recover(&j).map_err(|e| e.to_string()));
+            let r = std::fs::read_to_string(journal(a))
+                .map_err(|e| e.to_string())
+                .and_then(|j| BatchRunner::recover(&j).map_err(|e| e.to_string()));
             if let Some((r, actions)) = a.report(r) {
                 a.production.base = a.editor.project().variables.clone();
                 a.production.run = Some(r);
@@ -325,7 +375,9 @@ fn read(p: &mut Pad) -> Result<PadState, String> {
     while g.next_event().is_some() {}
     Ok(g.gamepads().find(|(_, g)| g.is_connected()).map_or(PadState::default(), |(_, g)| PadState {
         axes: [A::LeftStickX, A::LeftStickY, A::RightStickX, A::RightStickY].map(|x| f64::from(g.value(x))).into(),
-        buttons: [B::South, B::East, B::West, B::North, B::LeftTrigger, B::RightTrigger, B::Select, B::Start].map(|b| g.is_pressed(b)).into(),
+        buttons: [B::South, B::East, B::West, B::North, B::LeftTrigger, B::RightTrigger, B::Select, B::Start]
+            .map(|b| g.is_pressed(b))
+            .into(),
         connected: true,
     }))
 }
@@ -336,8 +388,16 @@ fn read(_: &mut Pad) -> Result<PadState, String> {
 pub fn gamepad(a: &mut App, ui: &mut Ui) {
     let on = a.device().can(taglio_document::device::Capability::ContinuousJog) && !cfg!(target_os = "linux");
     let mut want = a.production.pad.on;
-    ui.add_enabled(on, egui::Checkbox::new(&mut want, tr("gamepad", "Game controller"))).on_hover_text(tr("gamepad-hint", "Hold the left shoulder button and use the left stick. Right shoulder button: slow. B or circle: stop."))
-        .on_disabled_hover_text(if cfg!(target_os = "linux") { tr("pad-linux", "Game controllers are not supported in the Linux version") } else { tr("why-unsupported", "This device does not support it") });
+    ui.add_enabled(on, egui::Checkbox::new(&mut want, tr("gamepad", "Game controller")))
+        .on_hover_text(tr(
+            "gamepad-hint",
+            "Hold the left shoulder button and use the left stick. Right shoulder button: slow. B or circle: stop.",
+        ))
+        .on_disabled_hover_text(if cfg!(target_os = "linux") {
+            tr("pad-linux", "Game controllers are not supported in the Linux version")
+        } else {
+            tr("why-unsupported", "This device does not support it")
+        });
     a.production.pad.on = want && on;
 }
 /// Runs every frame, also when the panel is hidden, so that releasing the dead-man button stops.
@@ -363,19 +423,30 @@ pub fn poll_pad(a: &mut App) {
                 let v = x.hypot(y);
                 if v > 1e-6 && crate::machine::why_ready_to_jog(a) {
                     let m = a.device().to_machine().as_coeffs();
-                    a.production.pad.moving = crate::machine::command(a, Command::JogStart { direction: [m[0] * x / v, m[3] * y / v], speed: v });
+                    a.production.pad.moving =
+                        crate::machine::command(a, Command::JogStart { direction: [m[0] * x / v, m[3] * y / v], speed: v });
                 }
             }
-            JogIntent::Halt => if std::mem::take(&mut a.production.pad.moving) {
-                crate::machine::command(a, Command::JogCancel);
-            },
+            JogIntent::Halt => {
+                if std::mem::take(&mut a.production.pad.moving) {
+                    crate::machine::command(a, Command::JogCancel);
+                }
+            }
             JogIntent::Action(p) => match p {
-                PadAction::Home => { crate::machine::command(a, Command::Home); }
+                PadAction::Home => {
+                    crate::machine::command(a, Command::Home);
+                }
                 PadAction::Frame => crate::machine::frame(a, false),
-                PadAction::Pause => { crate::machine::command(a, Command::Pause); }
-                PadAction::Resume => { crate::machine::command(a, Command::Resume); }
+                PadAction::Pause => {
+                    crate::machine::command(a, Command::Pause);
+                }
+                PadAction::Resume => {
+                    crate::machine::command(a, Command::Resume);
+                }
                 PadAction::Stop => crate::machine::stop(a),
-                PadAction::SetOrigin => { crate::machine::command(a, Command::SetUserOrigin); }
+                PadAction::SetOrigin => {
+                    crate::machine::command(a, Command::SetUserOrigin);
+                }
             },
         }
     }
@@ -399,7 +470,11 @@ pub fn panel(a: &mut App, ui: &mut Ui) {
             int(ui, tr("repeat-count", "Number of parts"), &mut r.count, 1e6);
             int(ui, tr("counter", "Counter"), &mut r.counter, 1e9);
             ui.label(tr("trigger", "Start of each part"));
-            let name = |t: taglio_document::Trigger| match t { taglio_document::Trigger::Immediate => tr("trigger-now", "At once"), taglio_document::Trigger::Operator => tr("trigger-operator", "Operator confirms"), taglio_document::Trigger::Input(_) => tr("trigger-input", "Controller input") };
+            let name = |t: taglio_document::Trigger| match t {
+                taglio_document::Trigger::Immediate => tr("trigger-now", "At once"),
+                taglio_document::Trigger::Operator => tr("trigger-operator", "Operator confirms"),
+                taglio_document::Trigger::Input(_) => tr("trigger-input", "Controller input"),
+            };
             egui::ComboBox::from_id_salt("trigger").selected_text(name(r.trigger)).show_ui(ui, |ui| {
                 for t in [taglio_document::Trigger::Immediate, taglio_document::Trigger::Operator, taglio_document::Trigger::Input(0)] {
                     ui.selectable_value(&mut r.trigger, t, name(t));
@@ -410,7 +485,11 @@ pub fn panel(a: &mut App, ui: &mut Ui) {
             ui.end_row();
             if f.enabled {
                 ui.label(tr("feeder-axis-name", "Axis"));
-                egui::ComboBox::from_id_salt("fax").selected_text(format!("{:?}", f.axis)).show_ui(ui, |ui| for x in [Axis::X, Axis::Y, Axis::Z] { ui.selectable_value(&mut f.axis, x, format!("{x:?}")); });
+                egui::ComboBox::from_id_salt("fax").selected_text(format!("{:?}", f.axis)).show_ui(ui, |ui| {
+                    for x in [Axis::X, Axis::Y, Axis::Z] {
+                        ui.selectable_value(&mut f.axis, x, format!("{x:?}"));
+                    }
+                });
                 ui.end_row();
                 ui.label(tr("distance", "Distance"));
                 Num::new(&mut f.distance).range(-2000.0, 2000.0).suffix("mm").show(ui);
@@ -426,7 +505,10 @@ pub fn panel(a: &mut App, ui: &mut Ui) {
         });
     });
     if r != p.repeat || f != p.feeder {
-        a.edit_key("Repeat settings", "repeat", |p, _| { (p.repeat, p.feeder) = (r, f); Ok(()) });
+        a.edit_key("Repeat settings", "repeat", |p, _| {
+            (p.repeat, p.feeder) = (r, f);
+            Ok(())
+        });
     }
     ui.weak(tr("repeat-hint", "Start the run with the Start button in the laser panel."));
     batch_bar(a, ui);

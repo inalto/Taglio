@@ -35,7 +35,12 @@ impl Reporter {
 }
 impl Job {
     /// Run `f` on a thread. It returns a closure applying the result to the application.
-    pub fn spawn(ctx: &eframe::egui::Context, title: &str, kind: &'static str, f: impl FnOnce(&Reporter) -> Apply + Send + 'static) -> Self {
+    pub fn spawn(
+        ctx: &eframe::egui::Context,
+        title: &str,
+        kind: &'static str,
+        f: impl FnOnce(&Reporter) -> Apply + Send + 'static,
+    ) -> Self {
         let state = Arc::new(Mutex::new((String::new(), 0.0)));
         let cancel = Arc::new(AtomicBool::new(false));
         let (tx, rx) = channel();
@@ -43,7 +48,9 @@ impl Job {
         let name = title.to_owned();
         std::thread::spawn(move || {
             let out = std::panic::catch_unwind(std::panic::AssertUnwindSafe(|| f(&r)));
-            let apply = out.unwrap_or_else(|_| Box::new(move |a: &mut App| a.error(format!("{name} failed because of an internal error; nothing was changed"))));
+            let apply = out.unwrap_or_else(|_| {
+                Box::new(move |a: &mut App| a.error(format!("{name} failed because of an internal error; nothing was changed")))
+            });
             let _ = tx.send(apply);
             r.ctx.request_repaint();
         });

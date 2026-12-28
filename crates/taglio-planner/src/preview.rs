@@ -18,7 +18,13 @@ pub fn at_time(p: &ToolpathPlan, t: f64) -> Playhead {
     let t = t.clamp(0.0, total);
     let i = p.times.partition_point(|x| *x < t);
     if i >= p.moves.len() {
-        return Playhead { time: t, index: p.moves.len(), fraction: 0.0, position: p.moves.last().map_or(p.start, |m| m.to), remaining: 0.0 };
+        return Playhead {
+            time: t,
+            index: p.moves.len(),
+            fraction: 0.0,
+            position: p.moves.last().map_or(p.start, |m| m.to),
+            remaining: 0.0,
+        };
     }
     let t0 = if i == 0 { 0.0 } else { p.times[i - 1] };
     let f = if p.times[i] > t0 { (t - t0) / (p.times[i] - t0) } else { 1.0 };
@@ -39,14 +45,23 @@ pub fn step(p: &ToolpathPlan, t: f64, forward: bool, by_block: bool) -> f64 {
         return 0.0;
     }
     if !by_block {
-        return if forward { end(p.times.partition_point(|x| *x <= t + 1e-9).min(n - 1)) } else {
-            match p.times.partition_point(|x| *x < t - 1e-9) { 0 => 0.0, i => end(i - 1) }
+        return if forward {
+            end(p.times.partition_point(|x| *x <= t + 1e-9).min(n - 1))
+        } else {
+            match p.times.partition_point(|x| *x < t - 1e-9) {
+                0 => 0.0,
+                i => end(i - 1),
+            }
         };
     }
     let mut marks = vec![0.0];
     marks.extend((1..n).filter(|&i| p.moves[i].block != p.moves[i - 1].block).map(|i| end(i - 1)));
     marks.push(end(n - 1));
-    if forward { marks.iter().copied().find(|m| *m > t + 1e-9).unwrap_or(end(n - 1)) } else { marks.iter().rev().copied().find(|m| *m < t - 1e-9).unwrap_or(0.0) }
+    if forward {
+        marks.iter().copied().find(|m| *m > t + 1e-9).unwrap_or(end(n - 1))
+    } else {
+        marks.iter().rev().copied().find(|m| *m < t - 1e-9).unwrap_or(0.0)
+    }
 }
 #[derive(Debug, Clone, PartialEq)]
 pub struct OperationStats {
@@ -64,7 +79,15 @@ pub fn per_operation(p: &ToolpathPlan) -> Vec<OperationStats> {
     for (i, m) in p.moves.iter().enumerate() {
         let b = &p.blocks[m.block as usize];
         let k = out.iter().position(|s| s.operation == b.operation && s.layer == b.layer).unwrap_or_else(|| {
-            out.push(OperationStats { operation: b.operation, name: b.operation_name.clone(), layer: b.layer, passes: 0, cut_mm: 0.0, travel_mm: 0.0, seconds: 0.0 });
+            out.push(OperationStats {
+                operation: b.operation,
+                name: b.operation_name.clone(),
+                layer: b.layer,
+                passes: 0,
+                cut_mm: 0.0,
+                travel_mm: 0.0,
+                seconds: 0.0,
+            });
             out.len() - 1
         });
         let s = &mut out[k];

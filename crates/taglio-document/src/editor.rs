@@ -31,7 +31,16 @@ impl Default for Editor {
 impl Editor {
     pub fn new(p: Project) -> Self {
         let project = Arc::new(p);
-        Self { saved: Some(project.clone()), project, selection: Selection::new(), undo: vec![], redo: vec![], coalesce: None, revision: 0, limit: 500 }
+        Self {
+            saved: Some(project.clone()),
+            project,
+            selection: Selection::new(),
+            undo: vec![],
+            redo: vec![],
+            coalesce: None,
+            revision: 0,
+            limit: 500,
+        }
     }
     pub fn project(&self) -> &Arc<Project> {
         &self.project
@@ -93,14 +102,22 @@ impl Editor {
     }
     pub fn undo(&mut self) -> bool {
         let Some(s) = self.undo.pop() else { return false };
-        self.redo.push(Snapshot { project: std::mem::replace(&mut self.project, s.project), selection: std::mem::replace(&mut self.selection, s.selection), label: s.label });
+        self.redo.push(Snapshot {
+            project: std::mem::replace(&mut self.project, s.project),
+            selection: std::mem::replace(&mut self.selection, s.selection),
+            label: s.label,
+        });
         self.coalesce = None;
         self.revision += 1;
         true
     }
     pub fn redo(&mut self) -> bool {
         let Some(s) = self.redo.pop() else { return false };
-        self.undo.push(Snapshot { project: std::mem::replace(&mut self.project, s.project), selection: std::mem::replace(&mut self.selection, s.selection), label: s.label });
+        self.undo.push(Snapshot {
+            project: std::mem::replace(&mut self.project, s.project),
+            selection: std::mem::replace(&mut self.selection, s.selection),
+            label: s.label,
+        });
         self.coalesce = None;
         self.revision += 1;
         true
@@ -220,7 +237,9 @@ impl Editor {
     pub fn delete_operation(&mut self, op: OperationId, policy: OrphanPolicy) -> Result<()> {
         self.edit("Delete operation", |p, _| {
             let i = p.operations.iter().position(|o| o.id == op).ok_or(DocumentError::NoSuchOperation)?;
-            if let OrphanPolicy::MoveTo(t) = policy && (t == op || p.operation(t).is_none()) {
+            if let OrphanPolicy::MoveTo(t) = policy
+                && (t == op || p.operation(t).is_none())
+            {
                 return Err(DocumentError::NoSuchOperation);
             }
             p.operations.remove(i);

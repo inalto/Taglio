@@ -48,8 +48,28 @@ pub struct Machine {
 impl Default for Machine {
     fn default() -> Self {
         Self {
-            session: None, rx: None, snap: None, console: vec![], history: vec![], history_at: 0, input: String::new(), files: vec![], job_label: String::new(), step: 10.0, speed: 50.0, continuous: false,
-            jogging: false, goto: (0.0, 0.0), fire: (1.0, 50.0), arm_fire: false, edited: Default::default(), last_error: None, restore: None, upload_name: "JOB".into(), last_outcome: None, stored_name: String::new(),
+            session: None,
+            rx: None,
+            snap: None,
+            console: vec![],
+            history: vec![],
+            history_at: 0,
+            input: String::new(),
+            files: vec![],
+            job_label: String::new(),
+            step: 10.0,
+            speed: 50.0,
+            continuous: false,
+            jogging: false,
+            goto: (0.0, 0.0),
+            fire: (1.0, 50.0),
+            arm_fire: false,
+            edited: Default::default(),
+            last_error: None,
+            restore: None,
+            upload_name: "JOB".into(),
+            last_outcome: None,
+            stored_name: String::new(),
         }
     }
 }
@@ -94,7 +114,8 @@ impl Machine {
 pub fn profiles(a: &App) -> ProfileSet {
     let mut set = ProfileSet::builtin();
     // Children may come before their parents in the map, so try until nothing changes.
-    let mut left: Vec<_> = a.prefs.gcode_profiles.values().filter_map(|v| taglio_device::gcode::GcodeProfile::import(&v.to_string()).ok()).collect();
+    let mut left: Vec<_> =
+        a.prefs.gcode_profiles.values().filter_map(|v| taglio_device::gcode::GcodeProfile::import(&v.to_string()).ok()).collect();
     loop {
         let n = left.len();
         left.retain(|p| set.insert(p.clone()).is_err());
@@ -123,12 +144,21 @@ pub fn connect(a: &mut App) {
     match adapters::session(&dev, &set, dialect_options) {
         Ok((s, rx)) => {
             let s = Arc::new(s);
-            a.machine = Machine { step: a.machine.step, speed: dev.limits.jog_speed, history: std::mem::take(&mut a.machine.history), ..Default::default() };
+            a.machine = Machine {
+                step: a.machine.step,
+                speed: dev.limits.jog_speed,
+                history: std::mem::take(&mut a.machine.history),
+                ..Default::default()
+            };
             a.machine.session = Some(s.clone());
             a.machine.rx = Some(rx);
             a.spawn(&tr("job-connect", "Connecting"), "connect", move |_| {
                 let r = s.connect();
-                Box::new(move |a| if let Err(e) = r { a.error(e.to_string()) })
+                Box::new(move |a| {
+                    if let Err(e) = r {
+                        a.error(e.to_string())
+                    }
+                })
             });
         }
         Err(e) => a.error(e.to_string()),
@@ -206,7 +236,9 @@ fn finished(a: &mut App, o: JobOutcome) {
                 }
             }
         }
-        JobOutcome::Stopped => a.toast(Level::Warn, format!("{sim}{}", tr("job-stopped", "The job was stopped. The workpiece is not finished."))),
+        JobOutcome::Stopped => {
+            a.toast(Level::Warn, format!("{sim}{}", tr("job-stopped", "The job was stopped. The workpiece is not finished.")))
+        }
         JobOutcome::Failed(m) => a.error(format!("{sim}{}: {m}", tr("job-failed", "The job failed"))),
     }
     a.machine.last_outcome = Some(o.clone());
@@ -322,13 +354,23 @@ pub fn start(a: &mut App, plan: &ToolpathPlan, job: ControllerJob, file: Option<
     let Some(s) = a.machine.session.clone() else { return false };
     let dev = a.device();
     let hash = a.editor.project().plan_hash();
-    let r = confirm_start(&StartRequest { job: &job, plan, current_project_hash: &hash, device: &dev, session: &s.snapshot(), checklist_done: a.checklist.is_ready() });
-    let r = r.map_err(|e| e.0.iter().map(|f| format!("• {}", f.message)).collect::<Vec<_>>().join("\n")).and_then(|token| {
-        match file {
-            Some(name) => s.execute(Command::RunFile { name, job: Box::new(job), token }),
-            None => s.start_job(job, token),
-        }.map_err(|e| e.to_string())
+    let r = confirm_start(&StartRequest {
+        job: &job,
+        plan,
+        current_project_hash: &hash,
+        device: &dev,
+        session: &s.snapshot(),
+        checklist_done: a.checklist.is_ready(),
     });
+    let r = r
+        .map_err(|e| e.0.iter().map(|f| format!("• {}", crate::messages::localize(&f.message))).collect::<Vec<_>>().join("\n"))
+        .and_then(|token| {
+            match file {
+                Some(name) => s.execute(Command::RunFile { name, job: Box::new(job), token }),
+                None => s.start_job(job, token),
+            }
+            .map_err(|e| e.to_string())
+        });
     match r {
         Ok(()) => {
             a.checklist.reset();
@@ -357,8 +399,13 @@ pub fn export_job(a: &mut App) {
             d = d.set_directory(p);
         }
         let Some(path) = d.save_file() else { return };
-        let r = taglio_library::store::write_atomic(&path, &job.payload, taglio_library::store::Previous::Discard)
-            .and_then(|_| taglio_library::store::write_atomic(&path.with_extension(format!("{}.json", job.file_extension)), metadata(&plan, &job).as_bytes(), taglio_library::store::Previous::Discard));
+        let r = taglio_library::store::write_atomic(&path, &job.payload, taglio_library::store::Previous::Discard).and_then(|_| {
+            taglio_library::store::write_atomic(
+                &path.with_extension(format!("{}.json", job.file_extension)),
+                metadata(&plan, &job).as_bytes(),
+                taglio_library::store::Previous::Discard,
+            )
+        });
         if a.report(r).is_some() {
             a.info(format!("{} {}\nSHA-256 {}", tr("exported", "Written:"), path.display(), &job.sha256[..16]));
             job.notes.iter().for_each(|n| a.toast(Level::Info, n.clone()));
@@ -399,7 +446,10 @@ fn hull(mut p: Vec<Point>) -> Vec<Point> {
 /// Corners of the area the job touches, in plan coordinates.
 pub fn frame_points(plan: &ToolpathPlan, rubber_band: bool) -> Vec<Point> {
     if !rubber_band {
-        return plan.bounds.map(|b| vec![Point::new(b.x0, b.y0), Point::new(b.x1, b.y0), Point::new(b.x1, b.y1), Point::new(b.x0, b.y1)]).unwrap_or_default();
+        return plan
+            .bounds
+            .map(|b| vec![Point::new(b.x0, b.y0), Point::new(b.x1, b.y0), Point::new(b.x1, b.y1), Point::new(b.x0, b.y1)])
+            .unwrap_or_default();
     }
     let mut v = vec![];
     for (i, m) in plan.moves.iter().enumerate() {
@@ -438,7 +488,15 @@ pub fn move_to_design(a: &mut App, at: Point) {
 }
 fn store_backup(a: &mut App, v: &MachineSettings, origin: BackupOrigin) {
     let d = a.device();
-    let b = MachineBackup { device: d.id, device_name: d.name, controller: v.controller.clone(), taken: clock(), origin, note: if v.simulator { taglio_device::SIMULATOR_LABEL.into() } else { String::new() }, settings: v.values.iter().map(|(k, v)| (format!("${k}"), v.clone())).collect() };
+    let b = MachineBackup {
+        device: d.id,
+        device_name: d.name,
+        controller: v.controller.clone(),
+        taken: clock(),
+        origin,
+        note: if v.simulator { taglio_device::SIMULATOR_LABEL.into() } else { String::new() },
+        settings: v.values.iter().map(|(k, v)| (format!("${k}"), v.clone())).collect(),
+    };
     let r = MachineBackups::new(a.dirs.machine_backups(), 50).create(&b);
     a.report(r);
 }
@@ -464,25 +522,38 @@ pub fn laser_panel(a: &mut App, ui: &mut Ui) {
     ui.horizontal(|ui| {
         let names: Vec<_> = a.prefs.devices.iter().map(|d| (d.id, d.name.clone())).collect();
         ui.add_enabled_ui(a.machine.session.is_none(), |ui| {
-            egui::ComboBox::from_id_salt("device").width(150.0).selected_text(if names.is_empty() { tr("no-device", "No device").into_owned() } else { dev.name.clone() }).show_ui(ui, |ui| {
-                for (id, n) in &names {
-                    if ui.selectable_label(dev.id == *id, n).clicked() {
-                        select_device(a, *id);
+            egui::ComboBox::from_id_salt("device")
+                .width(150.0)
+                .selected_text(if names.is_empty() { tr("no-device", "No device").into_owned() } else { dev.name.clone() })
+                .show_ui(ui, |ui| {
+                    for (id, n) in &names {
+                        if ui.selectable_label(dev.id == *id, n).clicked() {
+                            select_device(a, *id);
+                        }
                     }
-                }
-            });
-        }).response.on_disabled_hover_text(tr("device-locked", "Disconnect to choose another device"));
+                });
+        })
+        .response
+        .on_disabled_hover_text(tr("device-locked", "Disconnect to choose another device"));
         crate::commands::tool_button(a, ui, "devices");
     });
     ui.horizontal(|ui| {
         status_line(a, ui);
         if a.machine.session.is_some() {
-            if ui.add_enabled(!a.machine.job_active(), egui::Button::new(tr("disconnect", "Disconnect"))).on_disabled_hover_text(tr("why-running", "A job is running")).clicked() {
+            if ui
+                .add_enabled(!a.machine.job_active(), egui::Button::new(tr("disconnect", "Disconnect")))
+                .on_disabled_hover_text(tr("why-running", "A job is running"))
+                .clicked()
+            {
                 disconnect(a);
             }
         } else {
             let offline = dev.connection == Connection::Offline;
-            if ui.add_enabled(!offline && !a.busy("connect"), egui::Button::new(tr("connect", "Connect"))).on_disabled_hover_text(tr("why-offline", "This profile has no connection. Edit the device to add one.")).clicked() {
+            if ui
+                .add_enabled(!offline && !a.busy("connect"), egui::Button::new(tr("connect", "Connect")))
+                .on_disabled_hover_text(tr("why-offline", "This profile has no connection. Edit the device to add one."))
+                .clicked()
+            {
                 connect(a);
             }
         }
@@ -508,7 +579,10 @@ pub fn laser_panel(a: &mut App, ui: &mut Ui) {
     ui.checkbox(&mut job.selection_only, tr("selection-only", "Only selected shapes"));
     ui.add_enabled_ui(job.selection_only, |ui| ui.checkbox(&mut job.selection_origin, tr("selection-origin", "Origin from the selection")));
     if job != before {
-        a.edit_key("Job settings", "job", |p, _| { p.job = job; Ok(()) });
+        a.edit_key("Job settings", "job", |p, _| {
+            p.job = job;
+            Ok(())
+        });
     }
     ui.separator();
     ui.horizontal_wrapped(|ui| {
@@ -528,7 +602,11 @@ pub fn laser_panel(a: &mut App, ui: &mut Ui) {
         }
     });
     if let Some(p) = a.machine.snap.as_ref().and_then(|s| s.progress.clone()).filter(|_| a.machine.job_active()) {
-        ui.add(egui::ProgressBar::new(p.fraction as f32).text(if p.from_file { tr("running-file", "Running from the controller").into_owned() } else { format!("{} / {}", p.acknowledged, p.lines) }));
+        ui.add(egui::ProgressBar::new(p.fraction as f32).text(if p.from_file {
+            tr("running-file", "Running from the controller").into_owned()
+        } else {
+            format!("{} / {}", p.acknowledged, p.lines)
+        }));
         ui.weak(format!("{} {}", tr("elapsed", "Elapsed"), crate::preview::time(p.elapsed.as_secs_f64())));
     }
     if a.editor.project().repeat.enabled {
@@ -541,8 +619,16 @@ fn emergency(a: &mut App, ui: &mut Ui) {
         return;
     }
     ui.add_space(6.0);
-    let b = egui::Button::new(RichText::new(tr("reset-controller", "RESET CONTROLLER NOW")).color(Color32::WHITE).strong()).fill(theme::DANGER);
-    if ui.add_sized([ui.available_width(), 30.0], b).on_hover_text(tr("reset-hint", "Stops at once and loses the position. This is software: use the emergency stop on the machine in danger.")).clicked() {
+    let b =
+        egui::Button::new(RichText::new(tr("reset-controller", "RESET CONTROLLER NOW")).color(Color32::WHITE).strong()).fill(theme::DANGER);
+    if ui
+        .add_sized([ui.available_width(), 30.0], b)
+        .on_hover_text(tr(
+            "reset-hint",
+            "Stops at once and loses the position. This is software: use the emergency stop on the machine in danger.",
+        ))
+        .clicked()
+    {
         crate::production::cancel(a);
         command(a, Command::EmergencyStop);
     }
@@ -552,13 +638,20 @@ fn recovery(a: &mut App, ui: &mut Ui) {
     if s.state == State::Alarm {
         ui.horizontal(|ui| {
             crate::commands::tool_button(a, ui, "home");
-            if ui.button(tr("unlock", "Unlock without homing")).on_hover_text(tr("unlock-hint", "Only when you are sure that the head can move freely")).clicked() {
+            if ui
+                .button(tr("unlock", "Unlock without homing"))
+                .on_hover_text(tr("unlock-hint", "Only when you are sure that the head can move freely"))
+                .clicked()
+            {
                 command(a, Command::Unlock);
             }
         });
     }
     if s.needs_reconcile {
-        ui.colored_label(theme::DANGER, tr("reconcile", "Look at the machine before you go on. The interrupted job is never continued by itself."));
+        ui.colored_label(
+            theme::DANGER,
+            tr("reconcile", "Look at the machine before you go on. The interrupted job is never continued by itself."),
+        );
         ui.horizontal_wrapped(|ui| {
             if ui.button(tr("reconcile-status", "Ask the controller")).clicked() {
                 command(a, Command::Reconcile(Reconcile::Status));
@@ -586,7 +679,11 @@ fn big(a: &mut App, ui: &mut Ui, id: &str, c: Color32) {
         b = b.stroke(egui::Stroke::new(1.5, c));
     }
     let r = ui.add_enabled(why.is_none(), b);
-    if let Some(w) = why { r.on_disabled_hover_text(w); } else if r.clicked() { crate::commands::run(a, id) }
+    if let Some(w) = why {
+        r.on_disabled_hover_text(w);
+    } else if r.clicked() {
+        crate::commands::run(a, id)
+    }
 }
 fn start_name(m: StartMode) -> Cow<'static, str> {
     match m {
@@ -602,7 +699,11 @@ pub fn anchor(ui: &mut Ui, v: &mut taglio_document::Anchor) -> bool {
         for row in (0..3u8).rev() {
             for col in 0..3u8 {
                 let me = taglio_document::Anchor { col, row };
-                if ui.radio(*v == me, "").on_hover_text(format!("{}, {}", ["←", "·", "→"][col as usize], ["↓", "·", "↑"][row as usize])).clicked() {
+                if ui
+                    .radio(*v == me, "")
+                    .on_hover_text(format!("{}, {}", ["←", "·", "→"][col as usize], ["↓", "·", "↑"][row as usize]))
+                    .clicked()
+                {
                     *v = me;
                     hit = true;
                 }
@@ -617,9 +718,17 @@ pub fn select_device(a: &mut App, id: taglio_document::DeviceId) {
     a.report(r);
     let d = a.device();
     if a.editor.project().shapes.is_empty() || a.editor.project().device.is_none() {
-        a.edit("Choose device", |p, _| { p.device = Some(d.id); p.workspace = (d.width, d.height); Ok(()) });
+        a.edit("Choose device", |p, _| {
+            p.device = Some(d.id);
+            p.workspace = (d.width, d.height);
+            Ok(())
+        });
     } else if a.editor.project().device != Some(d.id) || a.editor.project().workspace != (d.width, d.height) {
-        a.edit("Choose device", |p, _| { p.device = Some(d.id); p.workspace = (d.width, d.height); Ok(()) });
+        a.edit("Choose device", |p, _| {
+            p.device = Some(d.id);
+            p.workspace = (d.width, d.height);
+            Ok(())
+        });
         a.info(tr("workspace-changed", "The workspace now has the size of the device. Check the position of your artwork."));
     }
     a.frame_page = true;
@@ -631,7 +740,13 @@ pub fn jog_panel(a: &mut App, ui: &mut Ui) {
     match a.machine.snap.as_ref().and_then(|s| s.position.clone()) {
         Some(p) => {
             let age = a.machine.snap.as_ref().map_or(0.0, |s| s.taken.saturating_sub(p.at).as_secs_f64());
-            let t = format!("X {:.2}   Y {:.2}   Z {:.2} {}", u.from_mm(p.machine[0]), u.from_mm(p.machine[1]), u.from_mm(p.machine[2]), u.suffix());
+            let t = format!(
+                "X {:.2}   Y {:.2}   Z {:.2} {}",
+                u.from_mm(p.machine[0]),
+                u.from_mm(p.machine[1]),
+                u.from_mm(p.machine[2]),
+                u.suffix()
+            );
             ui.label(RichText::new(t).monospace().size(14.0));
             if !a.machine.fresh() || !a.machine.connected() {
                 ui.colored_label(theme::WARN, format!("{} {age:.0} s", tr("position-old", "Last known position, age")));
@@ -639,17 +754,30 @@ pub fn jog_panel(a: &mut App, ui: &mut Ui) {
                 ui.colored_label(theme::WARN, tr("not-homed", "Not homed: the position may be wrong"));
             }
         }
-        None => { ui.weak(tr("position-unknown", "Position unknown")); }
+        None => {
+            ui.weak(tr("position-unknown", "Position unknown"));
+        }
     }
     ui.horizontal(|ui| {
         ui.label(tr("jog-step", "Step"));
         Num::new(&mut a.machine.step).range(0.01, 1000.0).length(u).named("step").show(ui);
         ui.label(tr("speed", "Speed"));
-        Num::new(&mut a.machine.speed).range(0.1, dev.limits.max_speed_x.max(dev.limits.max_speed_y)).speed(a.editor.project().speed_units).named("jog speed").show(ui);
+        Num::new(&mut a.machine.speed)
+            .range(0.1, dev.limits.max_speed_x.max(dev.limits.max_speed_y))
+            .speed(a.editor.project().speed_units)
+            .named("jog speed")
+            .show(ui);
     });
-    ui.horizontal(|ui| for s in [0.1, 1.0, 10.0, 50.0] { if ui.small_button(format!("{s} mm")).clicked() { a.machine.step = s } });
+    ui.horizontal(|ui| {
+        for s in [0.1, 1.0, 10.0, 50.0] {
+            if ui.small_button(format!("{s} mm")).clicked() {
+                a.machine.step = s
+            }
+        }
+    });
     let cont = dev.can(Capability::ContinuousJog);
-    ui.add_enabled(cont, egui::Checkbox::new(&mut a.machine.continuous, tr("jog-continuous", "Move while pressed"))).on_disabled_hover_text(tr("why-unsupported", "This device does not support it"));
+    ui.add_enabled(cont, egui::Checkbox::new(&mut a.machine.continuous, tr("jog-continuous", "Move while pressed")))
+        .on_disabled_hover_text(tr("why-unsupported", "This device does not support it"));
     let m = dev.to_machine().as_coeffs();
     let mut held = None;
     let mut step = None;
@@ -662,12 +790,19 @@ pub fn jog_panel(a: &mut App, ui: &mut Ui) {
                 }
                 let rot = (y.atan2(x).to_degrees() + 360.0) % 360.0;
                 let name = ["→", "↗", "↑", "↖", "←", "↙", "↓", "↘"][(rot / 45.0) as usize % 8];
-                let b = egui::Button::new(RichText::new(name).size(18.0)).min_size(egui::vec2(36.0, 32.0)).sense(egui::Sense::click_and_drag());
+                let b =
+                    egui::Button::new(RichText::new(name).size(18.0)).min_size(egui::vec2(36.0, 32.0)).sense(egui::Sense::click_and_drag());
                 let r = ui.add_enabled(why.is_none() || a.machine.jogging, b);
                 let r = if let Some(w) = &why { r.on_disabled_hover_text(w.clone()) } else { r };
                 // Screen directions become machine directions.
                 let d = [m[0] * x, m[3] * y];
-                if a.machine.continuous && cont { if r.is_pointer_button_down_on() { held = Some(d) } } else if r.clicked() { step = Some(d) }
+                if a.machine.continuous && cont {
+                    if r.is_pointer_button_down_on() {
+                        held = Some(d)
+                    }
+                } else if r.clicked() {
+                    step = Some(d)
+                }
             }
             ui.end_row();
         }
@@ -712,11 +847,26 @@ pub fn jog_panel(a: &mut App, ui: &mut Ui) {
     });
     let org = cannot(a, Capability::UserOrigin);
     ui.horizontal_wrapped(|ui| {
-        for (key, en, c) in [("set-origin", "Set user origin here", 0), ("clear-origin", "Clear user origin", 1), ("go-origin", "Go to user origin", 2), ("go-zero", "Go to machine zero", 3)] {
+        for (key, en, c) in [
+            ("set-origin", "Set user origin here", 0),
+            ("clear-origin", "Clear user origin", 1),
+            ("go-origin", "Go to user origin", 2),
+            ("go-zero", "Go to machine zero", 3),
+        ] {
             let w = if c == 3 { why.clone() } else { org.clone() };
             let r = ui.add_enabled(w.is_none(), egui::Button::new(tr(key, en)));
-            if let Some(w) = w { r.on_disabled_hover_text(w); } else if r.clicked() {
-                command(a, match c { 0 => Command::SetUserOrigin, 1 => Command::ClearUserOrigin, 2 => Command::GoToOrigin { user: true }, _ => Command::GoToOrigin { user: false } });
+            if let Some(w) = w {
+                r.on_disabled_hover_text(w);
+            } else if r.clicked() {
+                command(
+                    a,
+                    match c {
+                        0 => Command::SetUserOrigin,
+                        1 => Command::ClearUserOrigin,
+                        2 => Command::GoToOrigin { user: true },
+                        _ => Command::GoToOrigin { user: false },
+                    },
+                );
             }
         }
     });
@@ -738,10 +888,14 @@ pub fn jog_panel(a: &mut App, ui: &mut Ui) {
 fn stored_positions(a: &mut App, ui: &mut Ui) {
     let mut dev = a.device();
     let key = "position:";
-    let list: Vec<(String, f64, f64)> = dev.options.iter().filter_map(|(k, v)| {
-        let (x, y) = v.split_once(' ')?;
-        Some((k.strip_prefix(key)?.to_owned(), x.parse().ok()?, y.parse().ok()?))
-    }).collect();
+    let list: Vec<(String, f64, f64)> = dev
+        .options
+        .iter()
+        .filter_map(|(k, v)| {
+            let (x, y) = v.split_once(' ')?;
+            Some((k.strip_prefix(key)?.to_owned(), x.parse().ok()?, y.parse().ok()?))
+        })
+        .collect();
     egui::CollapsingHeader::new(tr("stored-positions", "Stored positions")).show(ui, |ui| {
         let mut changed = false;
         for (n, x, y) in &list {
@@ -759,7 +913,14 @@ fn stored_positions(a: &mut App, ui: &mut Ui) {
         ui.horizontal(|ui| {
             ui.add(egui::TextEdit::singleline(&mut a.machine.stored_name).hint_text(tr("name", "Name")).desired_width(100.0));
             let pos = a.machine.position_xy().filter(|p| p.1);
-            if ui.add_enabled(pos.is_some() && !a.machine.stored_name.trim().is_empty(), egui::Button::new(tr("store-here", "Store current position"))).clicked() && let Some((p, _)) = pos {
+            if ui
+                .add_enabled(
+                    pos.is_some() && !a.machine.stored_name.trim().is_empty(),
+                    egui::Button::new(tr("store-here", "Store current position")),
+                )
+                .clicked()
+                && let Some((p, _)) = pos
+            {
                 dev.options.insert(format!("{key}{}", a.machine.stored_name.trim()), format!("{:.4} {:.4}", p.x, p.y));
                 changed = true;
             }
@@ -778,7 +939,11 @@ fn pointer(a: &mut App, ui: &mut Ui) {
     let dev = a.device();
     if dev.can(Capability::Pointer) {
         let on = a.machine.snap.as_ref().is_some_and(|s| s.activity == Some(Activity::Pointer));
-        if ui.selectable_label(on, tr("pointer", "Pointer light")).on_hover_text(tr("pointer-hint", "Low power beam or red light, switches off after a minute")).clicked() {
+        if ui
+            .selectable_label(on, tr("pointer", "Pointer light"))
+            .on_hover_text(tr("pointer-hint", "Low power beam or red light, switches off after a minute"))
+            .clicked()
+        {
             command(a, if on { Command::PointerOff } else { Command::PointerOn { power: 1.0 } });
         }
     }
@@ -818,20 +983,36 @@ pub fn console_panel(a: &mut App, ui: &mut Ui) {
     let h = (ui.available_height() - 30.0).max(60.0);
     let row = ui.text_style_height(&egui::TextStyle::Monospace);
     let n = a.machine.console.len();
-    egui::ScrollArea::vertical().max_height(h).min_scrolled_height(h).auto_shrink([false, false]).stick_to_bottom(true).show_rows(ui, row, n, |ui, range| {
-        for (d, l) in &a.machine.console[range] {
-            let c = match d { '>' => theme::EMBER, '!' => theme::DANGER, '·' => ui.visuals().weak_text_color(), _ => ui.visuals().text_color() };
-            ui.label(RichText::new(format!("{d} {l}")).monospace().color(c));
-        }
-    });
+    egui::ScrollArea::vertical().max_height(h).min_scrolled_height(h).auto_shrink([false, false]).stick_to_bottom(true).show_rows(
+        ui,
+        row,
+        n,
+        |ui, range| {
+            for (d, l) in &a.machine.console[range] {
+                let c = match d {
+                    '>' => theme::EMBER,
+                    '!' => theme::DANGER,
+                    '·' => ui.visuals().weak_text_color(),
+                    _ => ui.visuals().text_color(),
+                };
+                ui.label(RichText::new(format!("{d} {l}")).monospace().color(c));
+            }
+        },
+    );
     ui.horizontal(|ui| {
-        let r = ui.add(egui::TextEdit::singleline(&mut a.machine.input).hint_text(tr("console-hint", "Command")).font(egui::TextStyle::Monospace).desired_width(ui.available_width() - 70.0));
+        let r = ui.add(
+            egui::TextEdit::singleline(&mut a.machine.input)
+                .hint_text(tr("console-hint", "Command"))
+                .font(egui::TextStyle::Monospace)
+                .desired_width(ui.available_width() - 70.0),
+        );
         if r.has_focus() {
             let d = ui.input(|i| i32::from(i.key_pressed(egui::Key::ArrowUp)) - i32::from(i.key_pressed(egui::Key::ArrowDown)));
             if d != 0 && !a.machine.history.is_empty() {
                 let n = a.machine.history.len();
                 a.machine.history_at = (a.machine.history_at as i32 + d).clamp(0, n as i32) as usize;
-                a.machine.input = if a.machine.history_at == 0 { String::new() } else { a.machine.history[n - a.machine.history_at].clone() };
+                a.machine.input =
+                    if a.machine.history_at == 0 { String::new() } else { a.machine.history[n - a.machine.history_at].clone() };
             }
         }
         let enter = r.lost_focus() && ui.input(|i| i.key_pressed(egui::Key::Enter));
@@ -850,7 +1031,11 @@ pub fn console_panel(a: &mut App, ui: &mut Ui) {
 }
 fn save_audit(a: &mut App) {
     let entries = a.machine.session.as_ref().and_then(|s| s.audit().ok()).unwrap_or_default();
-    let text = if entries.is_empty() { a.machine.console.iter().map(|(d, l)| format!("{d} {l}\n")).collect() } else { entries.iter().filter_map(|e| serde_json::to_string(e).ok()).map(|l| l + "\n").collect::<String>() };
+    let text = if entries.is_empty() {
+        a.machine.console.iter().map(|(d, l)| format!("{d} {l}\n")).collect()
+    } else {
+        entries.iter().filter_map(|e| serde_json::to_string(e).ok()).map(|l| l + "\n").collect::<String>()
+    };
     if let Some(p) = rfd::FileDialog::new().set_file_name("taglio-machine-log.jsonl").save_file() {
         let r = std::fs::write(p, text);
         a.report(r);
@@ -867,7 +1052,10 @@ pub fn files_panel(a: &mut App, ui: &mut Ui) {
             command(a, Command::ListFiles);
         }
         ui.add(egui::TextEdit::singleline(&mut a.machine.upload_name).desired_width(100.0));
-        if ui.add_enabled(why.is_none() && !a.editor.project().shapes.is_empty(), egui::Button::new(tr("upload", "Upload current job"))).clicked() {
+        if ui
+            .add_enabled(why.is_none() && !a.editor.project().shapes.is_empty(), egui::Button::new(tr("upload", "Upload current job")))
+            .clicked()
+        {
             let name = a.machine.upload_name.clone();
             with_job(a, move |a, _, job| {
                 if command(a, Command::Upload { name, job: Box::new(job) }) {
@@ -879,7 +1067,11 @@ pub fn files_panel(a: &mut App, ui: &mut Ui) {
     for f in a.machine.files.clone() {
         ui.horizontal(|ui| {
             ui.label(format!("{}  {:.1} kB", f.name, f.size as f64 / 1000.0));
-            if ui.add_enabled(why.is_none(), egui::Button::new(tr("run-file", "Run…")).small()).on_hover_text(tr("run-file-hint", "Runs only if the file is identical to the current job")).clicked() {
+            if ui
+                .add_enabled(why.is_none(), egui::Button::new(tr("run-file", "Run…")).small())
+                .on_hover_text(tr("run-file-hint", "Runs only if the file is identical to the current job"))
+                .clicked()
+            {
                 let name = f.name.clone();
                 with_job(a, |a, plan, job| a.dialog = Some(Dialog::Start { plan, job: Box::new(job), file: Some(name) }));
             }
@@ -900,21 +1092,32 @@ pub fn settings_panel(a: &mut App, ui: &mut Ui) {
         if ui.add_enabled(why.is_none(), egui::Button::new(tr("read", "Read from machine"))).clicked() {
             command(a, Command::ReadSettings);
         }
-        if ui.button(tr("load-backup", "Load backup…")).clicked() && let Some(p) = rfd::FileDialog::new().add_filter("JSON", &["json"]).pick_file() {
-            let r = std::fs::read_to_string(p).map_err(|e| e.to_string()).and_then(|t| MachineSettings::import(&t).map_err(|e| e.to_string()));
+        if ui.button(tr("load-backup", "Load backup…")).clicked()
+            && let Some(p) = rfd::FileDialog::new().add_filter("JSON", &["json"]).pick_file()
+        {
+            let r =
+                std::fs::read_to_string(p).map_err(|e| e.to_string()).and_then(|t| MachineSettings::import(&t).map_err(|e| e.to_string()));
             if let Some(s) = a.report(r) {
                 a.machine.edited = s.values;
             }
         }
         let cur = a.machine.snap.as_ref().and_then(|s| s.settings.clone());
         if let Some(cur) = cur {
-            if ui.button(tr("save-backup", "Save backup…")).clicked() && let Some(p) = rfd::FileDialog::new().set_file_name("machine-settings.json").save_file() {
+            if ui.button(tr("save-backup", "Save backup…")).clicked()
+                && let Some(p) = rfd::FileDialog::new().set_file_name("machine-settings.json").save_file()
+            {
                 let r = std::fs::write(p, cur.export());
                 a.report(r);
             }
             let target = MachineSettings { values: a.machine.edited.clone(), ..cur.clone() };
             let diff = cur.diff(&target);
-            if ui.add_enabled(!diff.is_empty() && why.is_none(), egui::Button::new(format!("{} ({})", tr("write", "Write changes…"), diff.len()))).clicked() {
+            if ui
+                .add_enabled(
+                    !diff.is_empty() && why.is_none(),
+                    egui::Button::new(format!("{} ({})", tr("write", "Write changes…"), diff.len())),
+                )
+                .clicked()
+            {
                 let r = cur.check_restore(&target);
                 if a.report(r).is_some() {
                     a.machine.restore = Some(target);

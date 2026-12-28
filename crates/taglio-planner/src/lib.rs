@@ -17,9 +17,9 @@ pub mod preview;
 pub mod time;
 mod vector;
 
-use std::result::Result;
 use collect::Item;
 use std::collections::BTreeMap;
+use std::result::Result;
 use taglio_document::device::{Capability, DeviceProfile};
 use taglio_document::geometry::{Affine, Point, Rect, union_bounds};
 use taglio_document::plan::*;
@@ -83,7 +83,15 @@ impl Builder<'_> {
             self.go(MoveKind::Rapid, to, shape);
         }
     }
-    pub fn diag(&mut self, severity: Severity, code: &str, message: String, remedy: &str, shape: Option<ShapeId>, operation: Option<OperationId>) {
+    pub fn diag(
+        &mut self,
+        severity: Severity,
+        code: &str,
+        message: String,
+        remedy: &str,
+        shape: Option<ShapeId>,
+        operation: Option<OperationId>,
+    ) {
         let d = Diagnostic { severity, code: code.into(), message, remedy: remedy.into(), shape, operation };
         if !self.diags.contains(&d) {
             self.diags.push(d);
@@ -100,7 +108,8 @@ use taglio_document::geometry::units;
 pub fn plan(input: &PlanInput, progress: Progress) -> Result<ToolpathPlan, PlanError> {
     let p = input.project;
     let dev = input.device;
-    let mut b = Builder { m: Affine::IDENTITY, flip: false, moves: vec![], blocks: vec![], pos: Point::ZERO, diags: vec![], progress, cells: 0 };
+    let mut b =
+        Builder { m: Affine::IDENTITY, flip: false, moves: vec![], blocks: vec![], pos: Point::ZERO, diags: vec![], progress, cells: 0 };
     b.tick("Collecting artwork", 0.0)?;
     let collected = collect::collect(input, &mut b)?;
     // Placement.
@@ -130,7 +139,10 @@ pub fn plan(input: &PlanInput, progress: Progress) -> Result<ToolpathPlan, PlanE
                 OrderRule::Priority => -i64::from(it.priority) - i64::from(p.operations[it.op].priority) * 100_000,
                 OrderRule::Group => match groups.iter().position(|g| *g == it.root) {
                     Some(g) => g as i64,
-                    None => { groups.push(it.root); groups.len() as i64 - 1 }
+                    None => {
+                        groups.push(it.root);
+                        groups.len() as i64 - 1
+                    }
                 },
             });
         }
@@ -148,11 +160,18 @@ pub fn plan(input: &PlanInput, progress: Progress) -> Result<ToolpathPlan, PlanE
             }
             b.tick(&format!("Planning {}", op.name), n as f64 / total)?;
             let block = |pass: u32| Block {
-                operation: op.id, operation_name: op.name.clone(), color: op.color, layer: li, pass, speed: layer.speed.0,
-                z: layer.z_offset.0 - layer.z_step.0 * pass as f64, air_assist: layer.air_assist,
+                operation: op.id,
+                operation_name: op.name.clone(),
+                color: op.color,
+                layer: li,
+                pass,
+                speed: layer.speed.0,
+                z: layer.z_offset.0 - layer.z_step.0 * pass as f64,
+                air_assist: layer.air_assist,
                 // Also for images: with constant power a lost connection would leave the beam on while
                 // the machine stands still.
-                variable_power: dev.can(Capability::VariablePower), source: layer.source.clone(),
+                variable_power: dev.can(Capability::VariablePower),
+                source: layer.source.clone(),
             };
             match layer.mode {
                 ProcessMode::Line => vector::cut(&mut b, p, dev, op, layer, &items, &block)?,
@@ -189,22 +208,65 @@ pub fn plan(input: &PlanInput, progress: Progress) -> Result<ToolpathPlan, PlanE
     match (shift, beam, travel) {
         (Some(o), Some(bb), Some(tb)) => {
             let area = dev.machine_bounds().inflate(1e-6, 1e-6);
-            let inside = |r: Rect| { let r = r + o.to_vec2(); r.x0 >= area.x0 && r.y0 >= area.y0 && r.x1 <= area.x1 && r.y1 <= area.y1 };
+            let inside = |r: Rect| {
+                let r = r + o.to_vec2();
+                r.x0 >= area.x0 && r.y0 >= area.y0 && r.x1 <= area.x1 && r.y1 <= area.y1
+            };
             if !inside(bb) {
-                b.diag(Severity::Error, "out_of_bounds", "Artwork lies outside the machine's working area".into(), "Move or resize the artwork, or change the job origin", None, None);
+                b.diag(
+                    Severity::Error,
+                    "out_of_bounds",
+                    "Artwork lies outside the machine's working area".into(),
+                    "Move or resize the artwork, or change the job origin",
+                    None,
+                    None,
+                );
             } else if !inside(tb) {
-                b.diag(Severity::Error, "travel_out_of_bounds", "Overscan or lead moves leave the working area".into(), "Move the artwork away from the edge or reduce the overscan", None, None);
+                b.diag(
+                    Severity::Error,
+                    "travel_out_of_bounds",
+                    "Overscan or lead moves leave the working area".into(),
+                    "Move the artwork away from the edge or reduce the overscan",
+                    None,
+                    None,
+                );
             }
         }
-        (None, Some(_), _) => b.diag(Severity::Warning, "origin_unknown", "The laser position is unknown, so the working area could not be checked".into(), "Connect and home the machine, or frame the job before starting", None, None),
-        _ => b.diag(Severity::Error, "empty", "There is nothing to output".into(), "Assign visible artwork to an enabled operation", None, None),
+        (None, Some(_), _) => b.diag(
+            Severity::Warning,
+            "origin_unknown",
+            "The laser position is unknown, so the working area could not be checked".into(),
+            "Connect and home the machine, or frame the job before starting",
+            None,
+            None,
+        ),
+        _ => b.diag(
+            Severity::Error,
+            "empty",
+            "There is nothing to output".into(),
+            "Assign visible artwork to an enabled operation",
+            None,
+            None,
+        ),
     }
     b.tick("Estimating time", 0.98)?;
     let (times, stats) = time::estimate(start, &b.moves, &b.blocks, &dev.limits);
     b.diags.sort_by_key(|d| std::cmp::Reverse(d.severity));
     let mut out = ToolpathPlan {
-        start, moves: b.moves, blocks: b.blocks, diagnostics: b.diags, stats, times, bounds: beam, travel_bounds: travel, placement: b.m, relative,
-        project_hash: p.plan_hash(), device: Some(dev.id), device_hash: content_hash(dev), plan_hash: String::new(),
+        start,
+        moves: b.moves,
+        blocks: b.blocks,
+        diagnostics: b.diags,
+        stats,
+        times,
+        bounds: beam,
+        travel_bounds: travel,
+        placement: b.m,
+        relative,
+        project_hash: p.plan_hash(),
+        device: Some(dev.id),
+        device_hash: content_hash(dev),
+        plan_hash: String::new(),
     };
     out.plan_hash = out.compute_hash();
     if !(b.progress)("Done", 1.0) {
@@ -232,11 +294,25 @@ fn check_layer(b: &mut Builder, dev: &DeviceProfile, op: &Operation, l: &Process
     }
     let top = dev.limits.max_speed_x.min(dev.limits.max_speed_y);
     if l.speed.0 > top {
-        b.diag(Severity::Warning, "speed_limit", format!("{}: {} mm/s is above the machine limit of {top} mm/s", op.name, l.speed.0), "The controller will run slower than planned; lower the speed", None, id);
+        b.diag(
+            Severity::Warning,
+            "speed_limit",
+            format!("{}: {} mm/s is above the machine limit of {top} mm/s", op.name, l.speed.0),
+            "The controller will run slower than planned; lower the speed",
+            None,
+            id,
+        );
     }
     let mut need = |on: bool, c: Capability, what: &str| {
         if on && !dev.can(c) {
-            b.diag(Severity::Warning, "unsupported_setting", format!("{}: {what} is not supported by {} and stays inactive", op.name, dev.name), "Remove the setting or choose a device that supports it", None, id);
+            b.diag(
+                Severity::Warning,
+                "unsupported_setting",
+                format!("{}: {what} is not supported by {} and stays inactive", op.name, dev.name),
+                "Remove the setting or choose a device that supports it",
+                None,
+                id,
+            );
         }
     };
     need(l.air_assist, Capability::AirAssist, "air assist");
@@ -244,5 +320,9 @@ fn check_layer(b: &mut Builder, dev: &DeviceProfile, op: &Operation, l: &Process
     need(l.source.frequency_khz.is_some(), Capability::Frequency, "frequency");
     need(l.source.q_pulse_ns.is_some(), Capability::QPulse, "Q-pulse width");
     let s = &l.source;
-    need(s.laser_on_delay_us.or(s.laser_off_delay_us).or(s.mark_end_delay_us).or(s.polygon_delay_us).is_some(), Capability::GalvoTiming, "galvo timing");
+    need(
+        s.laser_on_delay_us.or(s.laser_off_delay_us).or(s.mark_end_delay_us).or(s.polygon_delay_us).is_some(),
+        Capability::GalvoTiming,
+        "galvo timing",
+    );
 }

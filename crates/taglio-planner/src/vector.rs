@@ -1,8 +1,8 @@
 //! Line cutting: kerf, ordering, leads, tabs, overcut.
-use std::result::Result;
 use crate::collect::Item;
 use crate::order::{Candidate, Rules, Step, containment, order};
 use crate::{Builder, PlanError, power};
+use std::result::Result;
 use taglio_document::device::{Capability, DeviceProfile};
 use taglio_document::geometry::boolean::{Join, offset_regions, regions};
 use taglio_document::geometry::{Contour, PathData, Point, Polyline, Segment, Vec2, hygiene};
@@ -91,26 +91,56 @@ fn kerfed(b: &mut Builder, op: &Operation, it: &Item, kerf: f64, tol: f64) -> Ve
     let closed: Vec<Polyline> = it.path.contours.iter().filter(|c| c.closed).map(|c| c.flatten(tol / 2.0)).collect();
     let mut out: Vec<_> = src().into_iter().filter(|c| !c.0.closed).collect();
     if !out.is_empty() {
-        b.diag(Severity::Info, "kerf_open", format!("'{}': kerf is not applied to open paths", it.shape.label()), "Close the paths if they need compensation", Some(it.shape.id), Some(op.id));
+        b.diag(
+            Severity::Info,
+            "kerf_open",
+            format!("'{}': kerf is not applied to open paths", it.shape.label()),
+            "Close the paths if they need compensation",
+            Some(it.shape.id),
+            Some(op.id),
+        );
     }
     let regs = regions(&closed);
     let want: usize = regs.iter().map(Vec::len).sum();
     let off = offset_regions(&regs, kerf, Join::Round, tol / 2.0);
     let got: usize = off.iter().map(Vec::len).sum();
     if got < want {
-        b.diag(Severity::Warning, "kerf_lost", format!("'{}': kerf compensation removed details smaller than the kerf", it.shape.label()), "Check the preview or reduce the kerf", Some(it.shape.id), Some(op.id));
+        b.diag(
+            Severity::Warning,
+            "kerf_lost",
+            format!("'{}': kerf compensation removed details smaller than the kerf", it.shape.label()),
+            "Check the preview or reduce the kerf",
+            Some(it.shape.id),
+            Some(op.id),
+        );
     }
     let mut p = PathData::from_polylines(off.into_iter().flatten().map(|c| Polyline::new(c, true)));
     hygiene::recover_arcs(&mut p, tol / 2.0);
     for c in p.contours {
         // Hand-placed tabs and start points follow the nearest original contour.
         let q = c.start().unwrap_or(Point::ZERO);
-        let near = it.path.contours.iter().enumerate().filter(|x| x.1.closed).filter_map(|(i, o)| o.nearest(q).map(|n| (n.3, i))).min_by(|a, b| a.0.total_cmp(&b.0)).map(|x| x.1);
+        let near = it
+            .path
+            .contours
+            .iter()
+            .enumerate()
+            .filter(|x| x.1.closed)
+            .filter_map(|(i, o)| o.nearest(q).map(|n| (n.3, i)))
+            .min_by(|a, b| a.0.total_cmp(&b.0))
+            .map(|x| x.1);
         out.push((c, near));
     }
     out
 }
-pub fn cut(b: &mut Builder, p: &Project, dev: &DeviceProfile, op: &Operation, l: &ProcessSettings, items: &[&Item], block: &dyn Fn(u32) -> Block) -> Result<(), PlanError> {
+pub fn cut(
+    b: &mut Builder,
+    p: &Project,
+    dev: &DeviceProfile,
+    op: &Operation,
+    l: &ProcessSettings,
+    items: &[&Item],
+    block: &dyn Fn(u32) -> Block,
+) -> Result<(), PlanError> {
     let tol = p.optimization.curve_tolerance.max(0.001);
     let mut jobs: Vec<Job> = vec![];
     for it in items.iter().filter(|i| !i.shape.is_raster()) {
@@ -123,13 +153,19 @@ pub fn cut(b: &mut Builder, p: &Project, dev: &DeviceProfile, op: &Operation, l:
                 let orig = &it.path.contours[si];
                 manual = it.shape.tabs.iter().filter(|t| t.contour == si).map(|t| t.at).collect();
                 if l.kerf.0 != 0.0 && c.closed {
-                    if orig.explicit_start && let Some(s) = orig.start() {
+                    if orig.explicit_start
+                        && let Some(s) = orig.start()
+                    {
                         start_at(&mut c, s);
                         c.explicit_start = true;
                     }
                     // Move tab fractions onto the offset contour.
                     let (of, cf) = (orig.flatten(tol), c.flatten(tol));
-                    manual = manual.iter().filter_map(|t| of.at_length(t * of.length())).map(|x| length_at(&cf, x.0) / cf.length().max(1e-9)).collect();
+                    manual = manual
+                        .iter()
+                        .filter_map(|t| of.at_length(t * of.length()))
+                        .map(|x| length_at(&cf, x.0) / cf.length().max(1e-9))
+                        .collect();
                 }
             }
             jobs.push(Job { contour: c, shape: it.shape.id, manual_tabs: manual });
@@ -137,16 +173,25 @@ pub fn cut(b: &mut Builder, p: &Project, dev: &DeviceProfile, op: &Operation, l:
     }
     if p.optimization.remove_overlaps {
         let v: Vec<(Contour, usize)> = jobs.iter().enumerate().map(|(i, j)| (j.contour.clone(), i)).collect();
-        jobs = hygiene::remove_overlaps(&v, p.optimization.overlap_tolerance.max(1e-4)).into_iter().map(|(c, i)| {
-            let whole = c == jobs[i].contour;
-            Job { contour: c, shape: jobs[i].shape, manual_tabs: if whole { jobs[i].manual_tabs.clone() } else { vec![] } }
-        }).collect();
+        jobs = hygiene::remove_overlaps(&v, p.optimization.overlap_tolerance.max(1e-4))
+            .into_iter()
+            .map(|(c, i)| {
+                let whole = c == jobs[i].contour;
+                Job { contour: c, shape: jobs[i].shape, manual_tabs: if whole { jobs[i].manual_tabs.clone() } else { vec![] } }
+            })
+            .collect();
     }
     emit(b, p, dev, l, &jobs, block, true)
 }
 fn start_at(c: &mut Contour, q: Point) {
     if let Some((s, t, _, _)) = c.nearest(q)
-        && let Ok(id) = if t < 1e-6 { Ok(c.nodes[s].id) } else if t > 1.0 - 1e-6 { Ok(c.nodes[(s + 1) % c.nodes.len()].id) } else { taglio_document::geometry::edit::insert_node(c, s, t) }
+        && let Ok(id) = if t < 1e-6 {
+            Ok(c.nodes[s].id)
+        } else if t > 1.0 - 1e-6 {
+            Ok(c.nodes[(s + 1) % c.nodes.len()].id)
+        } else {
+            taglio_document::geometry::edit::insert_node(c, s, t)
+        }
     {
         let keep = c.explicit_start;
         let _ = c.set_start(id);
@@ -167,26 +212,47 @@ fn length_at(l: &Polyline, q: Point) -> f64 {
     best.1
 }
 /// Order the contours and write their moves, once per pass.
-pub fn emit(b: &mut Builder, p: &Project, dev: &DeviceProfile, l: &ProcessSettings, jobs: &[Job], block: &dyn Fn(u32) -> Block, sort: bool) -> Result<(), PlanError> {
+pub fn emit(
+    b: &mut Builder,
+    p: &Project,
+    dev: &DeviceProfile,
+    l: &ProcessSettings,
+    jobs: &[Job],
+    block: &dyn Fn(u32) -> Block,
+    sort: bool,
+) -> Result<(), PlanError> {
     if jobs.is_empty() {
         return Ok(());
     }
     let o = &p.optimization;
     let tol = o.curve_tolerance.max(0.001);
     let arcs = o.keep_arcs && dev.can(Capability::Arcs) && is_similarity(b);
-    let cands: Vec<Candidate> = jobs.iter().map(|j| {
-        let outline = j.contour.flatten(tol);
-        let bounds = outline.bounds().unwrap_or_default();
-        let (start, end) = (j.contour.start().unwrap_or_default(), j.contour.end().unwrap_or_default());
-        Candidate { outline, bounds, start, end, closed: j.contour.closed, free_start: !j.contour.explicit_start }
-    }).collect();
+    let cands: Vec<Candidate> = jobs
+        .iter()
+        .map(|j| {
+            let outline = j.contour.flatten(tol);
+            let bounds = outline.bounds().unwrap_or_default();
+            let (start, end) = (j.contour.start().unwrap_or_default(), j.contour.end().unwrap_or_default());
+            Candidate { outline, bounds, start, end, closed: j.contour.closed, free_start: !j.contour.explicit_start }
+        })
+        .collect();
     b.tick("Ordering cuts", 0.4)?;
     let tree = containment(&cands);
-    let rules = Rules { inner_first: o.inner_first, nearest: o.reduce_travel, choose_start: o.choose_start, choose_direction: o.choose_direction, heat: o.score_heat.max(0.0) };
+    let rules = Rules {
+        inner_first: o.inner_first,
+        nearest: o.reduce_travel,
+        choose_start: o.choose_start,
+        choose_direction: o.choose_direction,
+        heat: o.score_heat.max(0.0),
+    };
     for pass in 0..l.passes {
         b.tick("Cutting paths", 0.5)?;
         b.blocks.push(block(pass));
-        let steps: Vec<Step> = if sort { order(&cands, &tree, &rules, b.pos) } else { (0..jobs.len()).map(|index| Step { index, reverse: false, start: None }).collect() };
+        let steps: Vec<Step> = if sort {
+            order(&cands, &tree, &rules, b.pos)
+        } else {
+            (0..jobs.len()).map(|index| Step { index, reverse: false, start: None }).collect()
+        };
         for (k, s) in steps.iter().enumerate() {
             if k % 256 == 0 {
                 b.tick("Cutting paths", 0.5 + 0.4 * k as f64 / steps.len() as f64)?;
@@ -329,10 +395,22 @@ fn contour(b: &mut Builder, l: &ProcessSettings, v: &[Prim], closed: bool, hole:
     let full = power(l.max_power);
     let total: f64 = v.iter().map(|p| p.len).sum();
     // Left of the direction of travel is the inside of a counter-clockwise contour.
-    let area: f64 = v.iter().map(|p| { let m = Prim::seg(p.bulge).eval(p.a, p.b, 0.5); (p.a - first.a).cross(m - first.a) + (m - first.a).cross(p.b - first.a) }).sum();
+    let area: f64 = v
+        .iter()
+        .map(|p| {
+            let m = Prim::seg(p.bulge).eval(p.a, p.b, 0.5);
+            (p.a - first.a).cross(m - first.a) + (m - first.a).cross(p.b - first.a)
+        })
+        .sum();
     let inside = if area > 0.0 { 1.0 } else { -1.0 };
     // Leads lie in the waste: outside of parts, inside of holes.
-    let side = if !closed { 1.0 } else if hole { inside } else { -inside };
+    let side = if !closed {
+        1.0
+    } else if hole {
+        inside
+    } else {
+        -inside
+    };
     let toward_waste = |from: Vec2, to: Vec2| if closed { from.cross(to).atan2(from.dot(to)) * side } else { 0.0 };
     let arrive = |b: &mut Builder, q: Point| {
         b.rapid(q, id);
@@ -341,7 +419,16 @@ fn contour(b: &mut Builder, l: &ProcessSettings, v: &[Prim], closed: bool, hole:
         }
     };
     if l.lead_in.enabled {
-        let (q, bulge) = safe_lead(&l.lead_in, first.a, first.tangent(0.0), side, true, toward_waste(last.tangent(1.0), first.tangent(0.0)), v, closed && hole);
+        let (q, bulge) = safe_lead(
+            &l.lead_in,
+            first.a,
+            first.tangent(0.0),
+            side,
+            true,
+            toward_waste(last.tangent(1.0), first.tangent(0.0)),
+            v,
+            closed && hole,
+        );
         arrive(b, q);
         b.go(MoveKind::Cut { power: full, bulge }, first.a, id);
     } else {

@@ -32,7 +32,11 @@ fn sq(x: f64, y: f64, s: f64) -> PathData {
 }
 fn run_with(p: &Project, d: &DeviceProfile, sel: &Selection) -> ToolpathPlan {
     let r = Resolver::new(&NoOutlines, p, "2026-01-01T00:00:00");
-    plan(&PlanInput { project: p, resolver: &r, device: d, selection: sel, alignment: Affine::IDENTITY, origin_position: None }, &mut |_, _| true).unwrap()
+    plan(
+        &PlanInput { project: p, resolver: &r, device: d, selection: sel, alignment: Affine::IDENTITY, origin_position: None },
+        &mut |_, _| true,
+    )
+    .unwrap()
 }
 fn run(p: &Project) -> ToolpathPlan {
     run_with(p, &device(), &Selection::new())
@@ -47,7 +51,9 @@ fn order_of(p: &ToolpathPlan) -> Vec<ShapeId> {
 }
 #[test]
 fn square_is_cut_once_and_planning_is_deterministic() {
-    let p = project(ProcessMode::Line).with(|p| { add(p, sq(10., 10., 20.)); });
+    let p = project(ProcessMode::Line).with(|p| {
+        add(p, sq(10., 10., 20.));
+    });
     let a = run(&p);
     assert!((a.stats.cut_mm - 80.).abs() < 1e-6, "{:?}", a.stats);
     assert_eq!(a.bounds, Some(Rect::new(10., 10., 30., 30.)));
@@ -65,7 +71,10 @@ fn inner_contours_come_first() {
     let o = order_of(&run(&p));
     let at = |i: usize| o.iter().position(|x| *x == ids[i]).unwrap();
     assert!(at(2) < at(1) && at(1) < at(0));
-    let q = p.clone().with(|p| { p.optimization.inner_first = false; p.optimization.reduce_travel = false; });
+    let q = p.clone().with(|p| {
+        p.optimization.inner_first = false;
+        p.optimization.reduce_travel = false;
+    });
     assert_eq!(order_of(&run(&q)), ids);
 }
 #[test]
@@ -87,7 +96,10 @@ fn cut_last_priority_and_travel() {
 fn kerf_grows_outside_and_shrinks_holes() {
     let mut path = sq(10., 10., 40.);
     path.contours.extend(sq(20., 20., 10.).contours);
-    let p = project(ProcessMode::Line).with(|p| { add(p, path); p.operations[0].layers[0].kerf = Mm(0.5); });
+    let p = project(ProcessMode::Line).with(|p| {
+        add(p, path);
+        p.operations[0].layers[0].kerf = Mm(0.5);
+    });
     let r = run(&p);
     let b = r.bounds.unwrap();
     assert!((b.x0 - 9.5).abs() < 0.01 && (b.x1 - 50.5).abs() < 0.01);
@@ -143,7 +155,8 @@ fn leads_in_small_holes_never_cut_the_part() {
                 (l.lead_in, l.lead_out) = (lead.clone(), lead);
             });
             let r = run(&p);
-            let hole: Vec<Point> = r.moves.iter().enumerate().take_while(|(i, m)| *i == 0 || m.kind != MoveKind::Rapid).map(|(_, m)| m.to).collect();
+            let hole: Vec<Point> =
+                r.moves.iter().enumerate().take_while(|(i, m)| *i == 0 || m.kind != MoveKind::Rapid).map(|(_, m)| m.to).collect();
             let b = Rect::new(60., 60., 62., 62.).inflate(1e-6, 1e-6);
             assert!(hole.iter().all(|q| b.contains(*q)), "{kind:?} {hole:?}");
         }
@@ -153,7 +166,8 @@ fn leads_in_small_holes_never_cut_the_part() {
 fn perforated_tabs_alternate() {
     let p = project(ProcessMode::Line).with(|p| {
         add(p, PathData::line(Point::new(0., 0.), Point::new(100., 0.)));
-        p.operations[0].layers[0].tabs = TabSettings { enabled: true, width: Mm(10.), placement: TabPlacement::Count(1), power: Percent(5.), perforation: Some(Mm(1.)) };
+        p.operations[0].layers[0].tabs =
+            TabSettings { enabled: true, width: Mm(10.), placement: TabPlacement::Count(1), power: Percent(5.), perforation: Some(Mm(1.)) };
     });
     let r = run(&p);
     let low: usize = r.moves.iter().filter(|m| matches!(m.kind, MoveKind::Cut { power: 500, .. })).count();
@@ -187,7 +201,10 @@ fn choose_start_and_direction_reduce_travel() {
         add(p, sq(100., 60., 20.));
     });
     let base = run(&p).stats.rapid_mm;
-    let q = p.with(|p| { p.optimization.choose_direction = true; p.optimization.choose_start = true; });
+    let q = p.with(|p| {
+        p.optimization.choose_direction = true;
+        p.optimization.choose_start = true;
+    });
     let better = run(&q).stats.rapid_mm;
     assert!(better < base / 3., "{better} {base}");
 }
@@ -196,10 +213,15 @@ fn directions() {
     let mut path = sq(10., 10., 40.);
     path.contours.extend(sq(20., 20., 10.).contours);
     for (dir, sign) in [(Direction::Conventional, 1.), (Direction::Climb, -1.)] {
-        let p = project(ProcessMode::Line).with(|p| { add(p, path.clone()); p.operations[0].layers[0].direction = dir; });
+        let p = project(ProcessMode::Line).with(|p| {
+            add(p, path.clone());
+            p.operations[0].layers[0].direction = dir;
+        });
         let r = run(&p);
         let mut loops: Vec<Vec<Point>> = vec![];
-        for m in &r.moves { if m.kind == MoveKind::Rapid { loops.push(vec![m.to]) } else { loops.last_mut().unwrap().push(m.to) } }
+        for m in &r.moves {
+            if m.kind == MoveKind::Rapid { loops.push(vec![m.to]) } else { loops.last_mut().unwrap().push(m.to) }
+        }
         let area = |v: &Vec<Point>| Contour::from_points(v[1..].iter().copied(), true).signed_area() * sign;
         assert!(area(&loops[0]) < 0. && area(&loops[1]) > 0.);
     }
@@ -208,9 +230,16 @@ fn directions() {
 fn fill_covers_the_area_and_stays_inside() {
     let mut path = sq(10., 10., 20.);
     path.contours.extend(sq(15., 15., 10.).contours);
-    let p = project(ProcessMode::Fill).with(|p| { add(p, path); p.operations[0].layers[0].fill.interval = Mm(0.2); });
+    let p = project(ProcessMode::Fill).with(|p| {
+        add(p, path);
+        p.operations[0].layers[0].fill.interval = Mm(0.2);
+    });
     for (cross, flood, factor) in [(false, false, 1.), (true, false, 2.), (false, true, 1.)] {
-        let q = p.clone().with(|p| { let f = &mut p.operations[0].layers[0].fill; f.cross_hatch = cross; f.flood = flood; });
+        let q = p.clone().with(|p| {
+            let f = &mut p.operations[0].layers[0].fill;
+            f.cross_hatch = cross;
+            f.flood = flood;
+        });
         let r = run(&q);
         assert!((r.stats.cut_mm * 0.2 - 300. * factor).abs() < 3., "{} {flood}", r.stats.cut_mm);
         for (i, m) in r.moves.iter().enumerate() {
@@ -222,7 +251,10 @@ fn fill_covers_the_area_and_stays_inside() {
         }
     }
     let plain = run(&p);
-    let flood = run(&p.with(|p| { p.operations[0].layers[0].fill.flood = true; p.operations[0].layers[0].fill.overscan = Mm(0.); }));
+    let flood = run(&p.with(|p| {
+        p.operations[0].layers[0].fill.flood = true;
+        p.operations[0].layers[0].fill.overscan = Mm(0.);
+    }));
     assert!(flood.stats.rapid_mm < plain.stats.rapid_mm);
 }
 #[test]
@@ -236,12 +268,22 @@ fn fill_angle_increment_per_pass_and_open_paths() {
     });
     let r = run(&p);
     assert!(codes(&r).contains(&"open_fill"));
-    let dir = |b: u32| r.moves.iter().enumerate().find(|(_, m)| m.block == b && matches!(m.kind, MoveKind::Cut { .. })).map(|(i, m)| m.to - r.from(i)).unwrap();
+    let dir = |b: u32| {
+        r.moves
+            .iter()
+            .enumerate()
+            .find(|(_, m)| m.block == b && matches!(m.kind, MoveKind::Cut { .. }))
+            .map(|(i, m)| m.to - r.from(i))
+            .unwrap()
+    };
     assert!(dir(0).y.abs() < 1e-9 && dir(1).x.abs() < 1e-9);
 }
 #[test]
 fn offset_fill() {
-    let p = project(ProcessMode::OffsetFill).with(|p| { add(p, sq(10., 10., 20.)); p.operations[0].layers[0].fill.interval = Mm(0.5); });
+    let p = project(ProcessMode::OffsetFill).with(|p| {
+        add(p, sq(10., 10., 20.));
+        p.operations[0].layers[0].fill.interval = Mm(0.5);
+    });
     let r = run(&p);
     assert!((r.stats.cut_mm * 0.5 - 400.).abs() < 25., "{}", r.stats.cut_mm);
     let q = p.with(|p| p.operations[0].layers[0].max_rings = Some(2));
@@ -249,12 +291,18 @@ fn offset_fill() {
 }
 #[test]
 fn overlaps_are_removed_when_enabled() {
-    let p = project(ProcessMode::Line).with(|p| { add(p, sq(0., 0., 10.)); add(p, sq(10., 0., 10.)); p.optimization.remove_overlaps = true; });
+    let p = project(ProcessMode::Line).with(|p| {
+        add(p, sq(0., 0., 10.));
+        add(p, sq(10., 0., 10.));
+        p.optimization.remove_overlaps = true;
+    });
     assert!((run(&p).stats.cut_mm - 70.).abs() < 1e-6);
 }
 #[test]
 fn arcs_only_where_supported() {
-    let p = project(ProcessMode::Line).with(|p| { add(p, PathData::ellipse(Point::new(50., 50.), 20., 20.)); });
+    let p = project(ProcessMode::Line).with(|p| {
+        add(p, PathData::ellipse(Point::new(50., 50.), 20., 20.));
+    });
     let has = |r: &ToolpathPlan| r.moves.iter().any(|m| matches!(m.kind, MoveKind::Cut { bulge, .. } if bulge != 0.));
     let r = run(&p);
     assert!(has(&r) && (r.stats.cut_mm - 125.6637).abs() < 0.01);
@@ -284,7 +332,18 @@ fn selection_only_and_origins() {
     assert_eq!(run_with(&q, &device(), &sel).bounds, Some(Rect::new(100., 100., 120., 120.)));
     assert!(run_with(&p, &device(), &Selection::new()).has_errors());
     let res = Resolver::new(&NoOutlines, &p, "");
-    let near_edge = plan(&PlanInput { project: &p, resolver: &res, device: &device(), selection: &sel, alignment: Affine::IDENTITY, origin_position: Some(Point::new(390., 0.)) }, &mut |_, _| true).unwrap();
+    let near_edge = plan(
+        &PlanInput {
+            project: &p,
+            resolver: &res,
+            device: &device(),
+            selection: &sel,
+            alignment: Affine::IDENTITY,
+            origin_position: Some(Point::new(390., 0.)),
+        },
+        &mut |_, _| true,
+    )
+    .unwrap();
     assert!(codes(&near_edge).contains(&"out_of_bounds"));
 }
 #[test]
@@ -301,25 +360,45 @@ fn diagnostics() {
         assert!(codes(&r).contains(&c), "{c}: {:?}", codes(&r));
     }
     assert_eq!(r.diagnostics[0].severity, Severity::Error);
-    let bad = project(ProcessMode::Line).with(|p| { add(p, sq(0., 0., 5.)); p.operations[0].layers[0].max_power = Percent(120.); });
+    let bad = project(ProcessMode::Line).with(|p| {
+        add(p, sq(0., 0., 5.));
+        p.operations[0].layers[0].max_power = Percent(120.);
+    });
     assert!(codes(&run(&bad)).contains(&"invalid_settings"));
     assert!(codes(&run(&project(ProcessMode::Line))).contains(&"empty"));
-    let edge = project(ProcessMode::Fill).with(|p| { add(p, sq(0., 0., 5.)); });
+    let edge = project(ProcessMode::Fill).with(|p| {
+        add(p, sq(0., 0., 5.));
+    });
     assert!(codes(&run(&edge)).contains(&"travel_out_of_bounds"));
 }
 #[test]
 fn cancellation_and_memory_guard() {
-    let p = project(ProcessMode::Fill).with(|p| { add(p, sq(10., 10., 300.)); });
+    let p = project(ProcessMode::Fill).with(|p| {
+        add(p, sq(10., 10., 300.));
+    });
     let r = Resolver::new(&NoOutlines, &p, "");
     let (d, s) = (device(), Selection::new());
     let input = PlanInput { project: &p, resolver: &r, device: &d, selection: &s, alignment: Affine::IDENTITY, origin_position: None };
     let mut n = 0;
-    assert_eq!(plan(&input, &mut |_, _| { n += 1; n < 5 }), Err(PlanError::Cancelled));
+    assert_eq!(
+        plan(&input, &mut |_, _| {
+            n += 1;
+            n < 5
+        }),
+        Err(PlanError::Cancelled)
+    );
     let mut huge = project(ProcessMode::Image);
     let id = huge.add_resource(Resource::new("x", None, vec![1, 2, 3]));
     let op = huge.operations[0].id;
     huge.operations[0].layers[0].fill.interval = Mm(0.005);
-    huge.shapes.push(Shape::new(ShapeKind::Bitmap(BitmapShape { image: id, width: 390., height: 390., settings: Default::default(), mask: None, crop: None }), Some(op)).at(200., 200.).into());
+    huge.shapes.push(
+        Shape::new(
+            ShapeKind::Bitmap(BitmapShape { image: id, width: 390., height: 390., settings: Default::default(), mask: None, crop: None }),
+            Some(op),
+        )
+        .at(200., 200.)
+        .into(),
+    );
     let r = Resolver::new(&NoOutlines, &huge, "");
     let e = plan(&PlanInput { project: &huge, resolver: &r, ..input }, &mut |_, _| true).unwrap_err();
     assert!(e.to_string().contains("Image"), "{e}");
@@ -332,7 +411,11 @@ fn image_project(s: ImageSettings) -> Project {
     let op = p.operations[0].id;
     p.operations[0].layers[0].fill.interval = Mm(1.);
     p.operations[0].layers[0].max_power = Percent(50.);
-    p.shapes.push(Shape::new(ShapeKind::Bitmap(BitmapShape { image: id, width: 4., height: 2., settings: s, mask: None, crop: None }), Some(op)).at(100., 100.).into());
+    p.shapes.push(
+        Shape::new(ShapeKind::Bitmap(BitmapShape { image: id, width: 4., height: 2., settings: s, mask: None, crop: None }), Some(op))
+            .at(100., 100.)
+            .into(),
+    );
     p
 }
 struct Shade4x2;
@@ -345,19 +428,39 @@ impl Shade4x2 {
 fn images_become_raster_moves() {
     let p = image_project(ImageSettings { dither: Dither::Threshold, ..Default::default() });
     let r = run(&p);
-    let runs: Vec<(Point, Point, Vec<Power>)> = r.moves.iter().enumerate().filter_map(|(i, m)| if let MoveKind::Raster { powers } = &m.kind { Some((r.from(i), m.to, powers.clone())) } else { None }).collect();
+    let runs: Vec<(Point, Point, Vec<Power>)> = r
+        .moves
+        .iter()
+        .enumerate()
+        .filter_map(|(i, m)| if let MoveKind::Raster { powers } = &m.kind { Some((r.from(i), m.to, powers.clone())) } else { None })
+        .collect();
     assert_eq!(runs[0], (Point::new(98., 99.5), Point::new(102., 99.5), vec![5000, 5000, 0, 5000]));
     assert_eq!(runs[1], (Point::new(100., 100.5), Point::new(98., 100.5), vec![5000, 5000]));
     let mut m = p.clone();
-    if let ShapeKind::Bitmap(b) = &mut std::sync::Arc::make_mut(&mut m.shapes[0]).kind { b.crop = Some(Rect::new(-1., -1., 2., 0.)) }
+    if let ShapeKind::Bitmap(b) = &mut std::sync::Arc::make_mut(&mut m.shapes[0]).kind {
+        b.crop = Some(Rect::new(-1., -1., 2., 0.))
+    }
     let r = run(&m);
     let b = r.bounds.unwrap();
     assert!((b.x0 - 99.).abs() < 1e-9 && (b.x1 - 102.).abs() < 1e-9 && b.y1 < 100., "{b:?}");
 }
 #[test]
 fn rotated_scan_burns_the_same_amount() {
-    let p = image_project(ImageSettings { dither: Dither::Grayscale, ..Default::default() }).with(|p| p.operations[0].layers[0].fill.interval = Mm(0.05));
-    let burn = |r: &ToolpathPlan| r.moves.iter().enumerate().map(|(i, m)| if let MoveKind::Raster { powers } = &m.kind { powers.iter().map(|p| *p as f64).sum::<f64>() * r.from(i).distance(m.to) / powers.len() as f64 } else { 0. }).sum::<f64>();
+    let p = image_project(ImageSettings { dither: Dither::Grayscale, ..Default::default() })
+        .with(|p| p.operations[0].layers[0].fill.interval = Mm(0.05));
+    let burn = |r: &ToolpathPlan| {
+        r.moves
+            .iter()
+            .enumerate()
+            .map(|(i, m)| {
+                if let MoveKind::Raster { powers } = &m.kind {
+                    powers.iter().map(|p| *p as f64).sum::<f64>() * r.from(i).distance(m.to) / powers.len() as f64
+                } else {
+                    0.
+                }
+            })
+            .sum::<f64>()
+    };
     let a = burn(&run(&p));
     let b = burn(&run(&p.clone().with(|p| p.operations[0].layers[0].fill.angle = Degrees(30.))));
     assert!((a - b).abs() / a < 0.05, "{a} {b}");
@@ -367,7 +470,10 @@ fn rotated_scan_burns_the_same_amount() {
 }
 #[test]
 fn preview_timeline() {
-    let p = project(ProcessMode::Line).with(|p| { add(p, sq(10., 10., 20.)); p.operations[0].layers[0].passes = 2; });
+    let p = project(ProcessMode::Line).with(|p| {
+        add(p, sq(10., 10., 20.));
+        p.operations[0].layers[0].passes = 2;
+    });
     let r = run(&p);
     let total = *r.times.last().unwrap();
     assert_eq!(preview::at_time(&r, 0.).position, r.start);
@@ -375,7 +481,10 @@ fn preview_timeline() {
     assert!(end.position.distance(r.moves.last().unwrap().to) < 1e-9 && end.remaining == 0.);
     let mut t = 0.;
     let mut n = 0;
-    while t < total { t = preview::step(&r, t, true, false); n += 1; }
+    while t < total {
+        t = preview::step(&r, t, true, false);
+        n += 1;
+    }
     assert!(n <= r.moves.len() && n > 5);
     let half = preview::step(&r, 0., true, true);
     assert!(half > 0. && half < total && preview::step(&r, total, false, true) == half);
@@ -385,7 +494,9 @@ fn preview_timeline() {
 }
 #[test]
 fn time_model_matches_hand_calculation() {
-    let p = project(ProcessMode::Line).with(|p| { add(p, PathData::line(Point::ZERO, Point::new(100., 0.))); });
+    let p = project(ProcessMode::Line).with(|p| {
+        add(p, PathData::line(Point::ZERO, Point::new(100., 0.)));
+    });
     let mut d = device();
     d.limits.acceleration = 100.;
     // 20 mm/s, 100 mm/s2: 2 mm ramps in 0.2 s each, 96 mm cruise.
@@ -396,7 +507,11 @@ fn time_model_matches_hand_calculation() {
 fn ten_thousand_contours_plan_quickly() {
     let p = project(ProcessMode::Line).with(|p| {
         let mut all = PathData::default();
-        for i in 0..100 { for j in 0..100 { all.contours.extend(sq(i as f64 * 3.9, j as f64 * 3.9, 2.).contours); } }
+        for i in 0..100 {
+            for j in 0..100 {
+                all.contours.extend(sq(i as f64 * 3.9, j as f64 * 3.9, 2.).contours);
+            }
+        }
         add(p, all);
     });
     let t = std::time::Instant::now();

@@ -40,7 +40,8 @@ pub struct Draft {
 }
 // ----- language
 fn system_language() -> Option<String> {
-    let env = ["LC_ALL", "LC_MESSAGES", "LANG"].iter().find_map(|k| std::env::var(k).ok().filter(|v| !v.is_empty() && v != "C" && v != "POSIX"));
+    let env =
+        ["LC_ALL", "LC_MESSAGES", "LANG"].iter().find_map(|k| std::env::var(k).ok().filter(|v| !v.is_empty() && v != "C" && v != "POSIX"));
     env.or_else(sys_locale::get_locale)
 }
 pub fn install_language(p: &Preferences, dirs: &taglio_library::store::Dirs) {
@@ -161,21 +162,27 @@ pub fn devices(a: &mut App, ui: &mut Ui) -> bool {
             }
             ui.separator();
             ui.menu_button(tr("device-add", "Add device"), |ui| {
-                egui::ScrollArea::vertical().max_height(420.0).show(ui, |ui| for r in adapters::registry() {
-                    let d = r.descriptor();
-                    if d.id == "offline" {
-                        continue;
-                    }
-                    // Machines without an adapter are listed with the reason instead of being hidden.
-                    let resp = ui.add_enabled(d.is_supported(), egui::Button::new(&d.name)).on_disabled_hover_text(&d.notes);
-                    if resp.on_hover_text(&d.notes).clicked() {
-                        let r = r.new_profile();
-                        a.panel.settings.device = a.report(r);
-                        ui.close();
+                egui::ScrollArea::vertical().max_height(420.0).show(ui, |ui| {
+                    for r in adapters::registry() {
+                        let d = r.descriptor();
+                        if d.id == "offline" {
+                            continue;
+                        }
+                        // Machines without an adapter are listed with the reason instead of being hidden.
+                        let resp = ui.add_enabled(d.is_supported(), egui::Button::new(&d.name)).on_disabled_hover_text(&d.notes);
+                        if resp.on_hover_text(&d.notes).clicked() {
+                            let r = r.new_profile();
+                            a.panel.settings.device = a.report(r);
+                            ui.close();
+                        }
                     }
                 });
             });
-            if ui.button(tr("device-find", "Find connected devices")).on_hover_text(tr("device-find-hint", "Lists the serial ports. Nothing is sent.")).clicked() {
+            if ui
+                .button(tr("device-find", "Find connected devices"))
+                .on_hover_text(tr("device-find-hint", "Lists the serial ports. Nothing is sent."))
+                .clicked()
+            {
                 find(a, false);
             }
             for p in a.panel.settings.ports.clone() {
@@ -197,11 +204,23 @@ pub fn devices(a: &mut App, ui: &mut Ui) -> bool {
                     }
                 });
             }
-            if !a.panel.settings.ports.is_empty() && ui.add_enabled(!locked && !a.busy("ports"), egui::Button::new(tr("device-probe", "Ask what is connected"))).on_hover_text(tr("device-probe-hint", "Opens every port. Boards such as Arduino restart when a port is opened, so no machine may be working.")).clicked() {
+            if !a.panel.settings.ports.is_empty()
+                && ui
+                    .add_enabled(!locked && !a.busy("ports"), egui::Button::new(tr("device-probe", "Ask what is connected")))
+                    .on_hover_text(tr(
+                        "device-probe-hint",
+                        "Opens every port. Boards such as Arduino restart when a port is opened, so no machine may be working.",
+                    ))
+                    .clicked()
+            {
                 find(a, true);
             }
-            if ui.button(tr("device-import", "Import profile…")).clicked() && let Some(p) = rfd::FileDialog::new().add_filter("JSON", &["json"]).pick_file() {
-                let r = std::fs::read_to_string(p).map_err(|e| e.to_string()).and_then(|t| adapters::import_profile(&t).map_err(|e| e.to_string()));
+            if ui.button(tr("device-import", "Import profile…")).clicked()
+                && let Some(p) = rfd::FileDialog::new().add_filter("JSON", &["json"]).pick_file()
+            {
+                let r = std::fs::read_to_string(p)
+                    .map_err(|e| e.to_string())
+                    .and_then(|t| adapters::import_profile(&t).map_err(|e| e.to_string()));
                 a.panel.settings.device = a.report(r);
             }
         });
@@ -219,7 +238,9 @@ pub fn devices(a: &mut App, ui: &mut Ui) -> bool {
             ui.horizontal(|ui| {
                 let used = locked && a.prefs.selected_device == Some(d.id);
                 if ui.add_enabled(changed && !used, egui::Button::new(tr("save", "Save"))).clicked() {
-                    let r = adapters::check_profile(&d).map_err(|e| e.to_string()).and_then(|_| a.prefs.put_device(d.clone()).map_err(|e| e.to_string()));
+                    let r = adapters::check_profile(&d)
+                        .map_err(|e| e.to_string())
+                        .and_then(|_| a.prefs.put_device(d.clone()).map_err(|e| e.to_string()));
                     if a.report(r).is_some() {
                         if stored.is_none() || a.prefs.selected_device == Some(d.id) {
                             crate::machine::select_device(a, d.id);
@@ -227,14 +248,23 @@ pub fn devices(a: &mut App, ui: &mut Ui) -> bool {
                         a.persist();
                     }
                 }
-                if ui.add_enabled(stored.is_some() && !changed && !locked && a.prefs.selected_device != Some(d.id), egui::Button::new(tr("device-select", "Use this device"))).clicked() {
+                if ui
+                    .add_enabled(
+                        stored.is_some() && !changed && !locked && a.prefs.selected_device != Some(d.id),
+                        egui::Button::new(tr("device-select", "Use this device")),
+                    )
+                    .clicked()
+                {
                     crate::machine::select_device(a, d.id);
                 }
                 if ui.add_enabled(stored.is_some(), egui::Button::new(tr("duplicate", "Duplicate"))).clicked() {
                     let r = a.prefs.duplicate_device(d.id);
                     a.report(r);
                 }
-                if ui.button(tr("device-export", "Export…")).clicked() && let Some(t) = a.report(adapters::export_profile(&d)) && let Some(p) = rfd::FileDialog::new().set_file_name("device.json").save_file() {
+                if ui.button(tr("device-export", "Export…")).clicked()
+                    && let Some(t) = a.report(adapters::export_profile(&d))
+                    && let Some(p) = rfd::FileDialog::new().set_file_name("device.json").save_file()
+                {
                     let r = std::fs::write(p, t);
                     a.report(r);
                 }
@@ -256,11 +286,13 @@ pub fn devices(a: &mut App, ui: &mut Ui) -> bool {
 fn find(a: &mut App, probe: bool) {
     a.spawn(&tr("job-ports", "Looking for devices"), "ports", move |_| {
         let r = adapters::discover(probe.then(Default::default));
-        Box::new(move |a| if let Some(v) = a.report(r) {
-            if v.is_empty() {
-                a.info(tr("ports-none", "No serial port was found. Check the cable and the driver."));
+        Box::new(move |a| {
+            if let Some(v) = a.report(r) {
+                if v.is_empty() {
+                    a.info(tr("ports-none", "No serial port was found. Check the cable and the driver."));
+                }
+                a.panel.settings.ports = v;
             }
-            a.panel.settings.ports = v;
         })
     });
 }
@@ -298,7 +330,11 @@ fn device(a: &mut App, d: &mut DeviceProfile, ui: &mut Ui) {
                 ui.text_edit_singleline(port);
                 ui.end_row();
                 ui.label(tr("baud", "Speed (baud)"));
-                egui::ComboBox::from_id_salt("baud").selected_text(baud.to_string()).show_ui(ui, |ui| for b in [9600, 19_200, 38_400, 57_600, 115_200, 230_400, 250_000, 460_800, 921_600, 1_000_000, 2_000_000] { ui.selectable_value(baud, b, b.to_string()); });
+                egui::ComboBox::from_id_salt("baud").selected_text(baud.to_string()).show_ui(ui, |ui| {
+                    for b in [9600, 19_200, 38_400, 57_600, 115_200, 230_400, 250_000, 460_800, 921_600, 1_000_000, 2_000_000] {
+                        ui.selectable_value(baud, b, b.to_string());
+                    }
+                });
                 ui.end_row();
                 ui.label("");
                 ui.horizontal(|ui| {
@@ -320,7 +356,10 @@ fn device(a: &mut App, d: &mut DeviceProfile, ui: &mut Ui) {
                 ui.text_edit_singleline(host);
                 ui.end_row();
                 ui.label(tr("port", "Port"));
-                ui.horizontal(|ui| { ui.add(egui::DragValue::new(port)); ui.add(egui::DragValue::new(local_port)); });
+                ui.horizontal(|ui| {
+                    ui.add(egui::DragValue::new(port));
+                    ui.add(egui::DragValue::new(local_port));
+                });
                 ui.end_row();
             }
             Connection::Http { url } => {
@@ -333,22 +372,36 @@ fn device(a: &mut App, d: &mut DeviceProfile, ui: &mut Ui) {
         n(ui, "width", "Width", &mut d.width, 1.0, 20_000.0, "mm");
         n(ui, "height", "Height", &mut d.height, 1.0, 20_000.0, "mm");
         ui.label(tr("origin", "Zero point"));
-        let name = |o: OriginCorner| match o { OriginCorner::BottomLeft => tr("origin-bl", "Bottom left"), OriginCorner::BottomRight => tr("origin-br", "Bottom right"), OriginCorner::TopLeft => tr("origin-tl", "Top left"), OriginCorner::TopRight => tr("origin-tr", "Top right"), OriginCorner::Center => tr("origin-c", "Centre") };
-        egui::ComboBox::from_id_salt("origin").selected_text(name(d.origin)).show_ui(ui, |ui| for o in [OriginCorner::BottomLeft, OriginCorner::BottomRight, OriginCorner::TopLeft, OriginCorner::TopRight, OriginCorner::Center] { ui.selectable_value(&mut d.origin, o, name(o)); });
+        let name = |o: OriginCorner| match o {
+            OriginCorner::BottomLeft => tr("origin-bl", "Bottom left"),
+            OriginCorner::BottomRight => tr("origin-br", "Bottom right"),
+            OriginCorner::TopLeft => tr("origin-tl", "Top left"),
+            OriginCorner::TopRight => tr("origin-tr", "Top right"),
+            OriginCorner::Center => tr("origin-c", "Centre"),
+        };
+        egui::ComboBox::from_id_salt("origin").selected_text(name(d.origin)).show_ui(ui, |ui| {
+            for o in
+                [OriginCorner::BottomLeft, OriginCorner::BottomRight, OriginCorner::TopLeft, OriginCorner::TopRight, OriginCorner::Center]
+            {
+                ui.selectable_value(&mut d.origin, o, name(o));
+            }
+        });
         ui.end_row();
         n(ui, "power-scale", "Full power value (S)", &mut d.power_scale, 0.001, 1e6, "");
     });
-    egui::CollapsingHeader::new(tr("limits", "Speeds and limits")).show(ui, |ui| grid("lim").show(ui, |ui| {
-        let l = &mut d.limits;
-        n(ui, "max-x", "Highest speed X", &mut l.max_speed_x, 0.1, 50_000.0, "mm/s");
-        n(ui, "max-y", "Highest speed Y", &mut l.max_speed_y, 0.1, 50_000.0, "mm/s");
-        n(ui, "acceleration", "Acceleration", &mut l.acceleration, 1.0, 1e6, "mm/s²");
-        n(ui, "rapid-speed", "Travel speed", &mut l.rapid_speed, 0.1, 50_000.0, "mm/s");
-        n(ui, "jog-speed", "Jog speed", &mut l.jog_speed, 0.1, 50_000.0, "mm/s");
-        n(ui, "frame-speed", "Framing speed", &mut l.frame_speed, 0.1, 50_000.0, "mm/s");
-        n(ui, "pointer-x", "Pointer offset X", &mut d.pointer_offset.0, -500.0, 500.0, "mm");
-        n(ui, "pointer-y", "Pointer offset Y", &mut d.pointer_offset.1, -500.0, 500.0, "mm");
-    }));
+    egui::CollapsingHeader::new(tr("limits", "Speeds and limits")).show(ui, |ui| {
+        grid("lim").show(ui, |ui| {
+            let l = &mut d.limits;
+            n(ui, "max-x", "Highest speed X", &mut l.max_speed_x, 0.1, 50_000.0, "mm/s");
+            n(ui, "max-y", "Highest speed Y", &mut l.max_speed_y, 0.1, 50_000.0, "mm/s");
+            n(ui, "acceleration", "Acceleration", &mut l.acceleration, 1.0, 1e6, "mm/s²");
+            n(ui, "rapid-speed", "Travel speed", &mut l.rapid_speed, 0.1, 50_000.0, "mm/s");
+            n(ui, "jog-speed", "Jog speed", &mut l.jog_speed, 0.1, 50_000.0, "mm/s");
+            n(ui, "frame-speed", "Framing speed", &mut l.frame_speed, 0.1, 50_000.0, "mm/s");
+            n(ui, "pointer-x", "Pointer offset X", &mut d.pointer_offset.0, -500.0, 500.0, "mm");
+            n(ui, "pointer-y", "Pointer offset Y", &mut d.pointer_offset.1, -500.0, 500.0, "mm");
+        })
+    });
     egui::CollapsingHeader::new(tr("transfer", "Transfer and options")).show(ui, |ui| {
         ui.horizontal(|ui| {
             ui.selectable_value(&mut d.transfer, TransferMode::Buffered, tr("transfer-buffered", "Fast (fill the buffer)"));
@@ -360,16 +413,32 @@ fn device(a: &mut App, d: &mut DeviceProfile, ui: &mut Ui) {
         let set = crate::machine::profiles(a);
         let mut p = d.options.get(PROFILE_OPTION).cloned().unwrap_or_default();
         let old = p.clone();
-        egui::ComboBox::from_label(tr("gcode-profile", "G-code profile")).selected_text(&p).show_ui(ui, |ui| for x in set.names() { ui.selectable_value(&mut p, x.to_owned(), x); });
+        egui::ComboBox::from_label(tr("gcode-profile", "G-code profile")).selected_text(&p).show_ui(ui, |ui| {
+            for x in set.names() {
+                ui.selectable_value(&mut p, x.to_owned(), x);
+            }
+        });
         if p != old {
             d.options.insert(PROFILE_OPTION.into(), p);
         }
-        ui.horizontal_wrapped(|ui| for (c, key, en) in [
-            (Capability::Home, "cap-home", "Homing switches"), (Capability::AirAssist, "cap-air", "Air assist"), (Capability::ZAxis, "cap-z", "Z axis"), (Capability::Arcs, "cap-arcs", "Arcs"), (Capability::VariablePower, "cap-power", "Power follows speed"), (Capability::Pointer, "cap-pointer", "Pointer"), (Capability::TestFire, "cap-fire", "Test fire"),
-        ] {
-            let mut on = d.can(c);
-            if ui.checkbox(&mut on, tr(key, en)).changed() {
-                if on { d.capabilities.insert(c); } else { d.capabilities.remove(&c); }
+        ui.horizontal_wrapped(|ui| {
+            for (c, key, en) in [
+                (Capability::Home, "cap-home", "Homing switches"),
+                (Capability::AirAssist, "cap-air", "Air assist"),
+                (Capability::ZAxis, "cap-z", "Z axis"),
+                (Capability::Arcs, "cap-arcs", "Arcs"),
+                (Capability::VariablePower, "cap-power", "Power follows speed"),
+                (Capability::Pointer, "cap-pointer", "Pointer"),
+                (Capability::TestFire, "cap-fire", "Test fire"),
+            ] {
+                let mut on = d.can(c);
+                if ui.checkbox(&mut on, tr(key, en)).changed() {
+                    if on {
+                        d.capabilities.insert(c);
+                    } else {
+                        d.capabilities.remove(&c);
+                    }
+                }
             }
         });
     });
@@ -394,15 +463,19 @@ fn device(a: &mut App, d: &mut DeviceProfile, ui: &mut Ui) {
     if let Some(x) = desc {
         egui::CollapsingHeader::new(tr("support-level", "What is supported")).show(ui, |ui| {
             ui.label(&x.notes);
-            egui::Grid::new("sup").striped(true).show(ui, |ui| for (k, l) in &x.support {
-                ui.label(format!("{k:?}"));
-                match l {
-                    SupportLevel::Unsupported(r) => ui.weak(format!("{}: {r}", tr("level-no", "not supported"))),
-                    SupportLevel::Experimental => ui.colored_label(theme::WARN, tr("level-experimental", "experimental, never tested")),
-                    SupportLevel::SimulatorTested => ui.colored_label(theme::SIM, tr("level-simulator", "tested with the simulator only")),
-                    SupportLevel::HardwareVerified => ui.colored_label(theme::SAFE, tr("level-hardware", "verified on hardware")),
-                };
-                ui.end_row();
+            egui::Grid::new("sup").striped(true).show(ui, |ui| {
+                for (k, l) in &x.support {
+                    ui.label(format!("{k:?}"));
+                    match l {
+                        SupportLevel::Unsupported(r) => ui.weak(format!("{}: {r}", tr("level-no", "not supported"))),
+                        SupportLevel::Experimental => ui.colored_label(theme::WARN, tr("level-experimental", "experimental, never tested")),
+                        SupportLevel::SimulatorTested => {
+                            ui.colored_label(theme::SIM, tr("level-simulator", "tested with the simulator only"))
+                        }
+                        SupportLevel::HardwareVerified => ui.colored_label(theme::SAFE, tr("level-hardware", "verified on hardware")),
+                    };
+                    ui.end_row();
+                }
             });
         });
     }
@@ -410,8 +483,22 @@ fn device(a: &mut App, d: &mut DeviceProfile, ui: &mut Ui) {
 // ----- preferences
 pub fn settings(tab: &mut usize, a: &mut App, ui: &mut Ui) -> bool {
     ui.label(RichText::new(tr("settings-title", "Settings")).size(18.0).strong());
-    ui.horizontal_wrapped(|ui| for (i, (k, e)) in [("set-general", "General"), ("set-look", "Appearance"), ("set-editing", "Editing"), ("set-keys", "Keyboard"), ("set-gcode", "G-code profiles"), ("set-backup", "Backup and exchange"), ("set-updates", "Updates"), ("set-bridge", "Other programs")].into_iter().enumerate() {
-        ui.selectable_value(tab, i, tr(k, e));
+    ui.horizontal_wrapped(|ui| {
+        for (i, (k, e)) in [
+            ("set-general", "General"),
+            ("set-look", "Appearance"),
+            ("set-editing", "Editing"),
+            ("set-keys", "Keyboard"),
+            ("set-gcode", "G-code profiles"),
+            ("set-backup", "Backup and exchange"),
+            ("set-updates", "Updates"),
+            ("set-bridge", "Other programs"),
+        ]
+        .into_iter()
+        .enumerate()
+        {
+            ui.selectable_value(tab, i, tr(k, e));
+        }
     });
     ui.separator();
     match *tab {
@@ -442,22 +529,38 @@ fn general(a: &mut App, ui: &mut Ui) {
             ui.selectable_value(&mut g.language, None, tr("language-system", "Language of the system"));
             for l in i.locales() {
                 let c = i.coverage(&l.code);
-                let text = if l.code == "en" { l.name.clone() } else { format!("{} ({} %{})", l.name, c.percent(), if c.reviewed { "" } else { ", machine draft" }) };
+                let text = if l.code == "en" {
+                    l.name.clone()
+                } else {
+                    format!("{} ({} %{})", l.name, c.percent(), if c.reviewed { "" } else { ", machine draft" })
+                };
                 ui.selectable_value(&mut g.language, Some(l.code.clone()), text);
             }
         });
         ui.end_row();
         ui.label(tr("units", "Units"));
-        ui.horizontal(|ui| for u in [LengthUnit::Millimetres, LengthUnit::Inches] { ui.selectable_value(&mut g.units, u, u.suffix()); });
+        ui.horizontal(|ui| {
+            for u in [LengthUnit::Millimetres, LengthUnit::Inches] {
+                ui.selectable_value(&mut g.units, u, u.suffix());
+            }
+        });
         ui.end_row();
         ui.label(tr("speed-units", "Speed units"));
-        ui.horizontal(|ui| for u in [SpeedUnit::MmPerSec, SpeedUnit::MmPerMin, SpeedUnit::InchPerSec, SpeedUnit::InchPerMin] { ui.selectable_value(&mut g.speed_units, u, u.suffix()); });
+        ui.horizontal(|ui| {
+            for u in [SpeedUnit::MmPerSec, SpeedUnit::MmPerMin, SpeedUnit::InchPerSec, SpeedUnit::InchPerMin] {
+                ui.selectable_value(&mut g.speed_units, u, u.suffix());
+            }
+        });
         ui.end_row();
         ui.label(tr("beginner", "Beginner mode"));
         ui.checkbox(&mut g.beginner_mode, tr("beginner-hint", "Show only the most important settings"));
         ui.end_row();
         ui.label(tr("import-unit", "Files without units are in"));
-        ui.horizontal(|ui| for (v, n) in [(1.0, "mm"), (25.4, "in"), (10.0, "cm"), (25.4 / 96.0, "px (96 dpi)")] { ui.selectable_value(&mut a.panel.import_unit, v, n); });
+        ui.horizontal(|ui| {
+            for (v, n) in [(1.0, "mm"), (25.4, "in"), (10.0, "cm"), (25.4 / 96.0, "px (96 dpi)")] {
+                ui.selectable_value(&mut a.panel.import_unit, v, n);
+            }
+        });
         ui.end_row();
         let s = &mut a.prefs.autosave;
         ui.label(tr("autosave", "Recovery copies"));
@@ -474,7 +577,10 @@ fn general(a: &mut App, ui: &mut Ui) {
         install_language(&a.prefs, &a.dirs);
     }
     if (g.units, g.speed_units) != (old.units, old.speed_units) {
-        a.edit("Units", |p, _| { (p.units, p.speed_units) = (g.units, g.speed_units); Ok(()) });
+        a.edit("Units", |p, _| {
+            (p.units, p.speed_units) = (g.units, g.speed_units);
+            Ok(())
+        });
     }
     if g.beginner_mode != old.beginner_mode {
         a.dock = crate::panels::default_layout(g.beginner_mode);
@@ -485,10 +591,23 @@ fn look(a: &mut App, ui: &mut Ui) {
     let p = &mut a.prefs.appearance;
     egui::Grid::new("look").num_columns(2).show(ui, |ui| {
         ui.label(tr("theme", "Theme"));
-        ui.horizontal(|ui| for (t, k, e) in [(Theme::System, "theme-system", "System"), (Theme::Light, "theme-light", "Light"), (Theme::Dark, "theme-dark", "Dark"), (Theme::HighContrast, "theme-contrast", "High contrast")] { ui.selectable_value(&mut p.theme, t, tr(k, e)); });
+        ui.horizontal(|ui| {
+            for (t, k, e) in [
+                (Theme::System, "theme-system", "System"),
+                (Theme::Light, "theme-light", "Light"),
+                (Theme::Dark, "theme-dark", "Dark"),
+                (Theme::HighContrast, "theme-contrast", "High contrast"),
+            ] {
+                ui.selectable_value(&mut p.theme, t, tr(k, e));
+            }
+        });
         ui.end_row();
         ui.label(tr("ui-scale", "Size of the interface"));
-        ui.horizontal(|ui| for s in [0.8, 0.9, 1.0, 1.15, 1.3, 1.5, 1.75, 2.0] { ui.selectable_value(&mut p.ui_scale, s, format!("{:.0} %", s * 100.0)); });
+        ui.horizontal(|ui| {
+            for s in [0.8, 0.9, 1.0, 1.15, 1.3, 1.5, 1.75, 2.0] {
+                ui.selectable_value(&mut p.ui_scale, s, format!("{:.0} %", s * 100.0));
+            }
+        });
         ui.end_row();
     });
     if *p != old {
@@ -498,7 +617,12 @@ fn look(a: &mut App, ui: &mut Ui) {
 fn editing(a: &mut App, ui: &mut Ui) {
     let e = &mut a.prefs.editing;
     egui::Grid::new("edit").num_columns(2).show(ui, |ui| {
-        for (k, t, v, lo, hi) in [("grid-spacing", "Grid spacing", &mut e.grid_spacing, 0.1, 1000.0), ("nudge", "Arrow keys", &mut e.nudge, 0.001, 1000.0), ("nudge-large", "Arrow keys with Shift", &mut e.nudge_large, 0.001, 1000.0), ("curve-tolerance", "Curve precision", &mut e.curve_tolerance, 0.001, 1.0)] {
+        for (k, t, v, lo, hi) in [
+            ("grid-spacing", "Grid spacing", &mut e.grid_spacing, 0.1, 1000.0),
+            ("nudge", "Arrow keys", &mut e.nudge, 0.001, 1000.0),
+            ("nudge-large", "Arrow keys with Shift", &mut e.nudge_large, 0.001, 1000.0),
+            ("curve-tolerance", "Curve precision", &mut e.curve_tolerance, 0.001, 1.0),
+        ] {
             ui.label(tr(k, t));
             Num::new(v).range(lo, hi).decimals(3).suffix("mm").named(t).show(ui);
             ui.end_row();
@@ -506,7 +630,11 @@ fn editing(a: &mut App, ui: &mut Ui) {
         ui.label(tr("snap-distance", "Snap distance"));
         Num::new(&mut e.snap_distance).range(1.0, 50.0).suffix("px").show(ui);
         ui.end_row();
-        for (k, t, v) in [("snap-grid", "Snap to grid", &mut e.snap_to_grid), ("snap-objects", "Snap to shapes", &mut e.snap_to_objects), ("snap-guides", "Snap to guides", &mut e.snap_to_guides)] {
+        for (k, t, v) in [
+            ("snap-grid", "Snap to grid", &mut e.snap_to_grid),
+            ("snap-objects", "Snap to shapes", &mut e.snap_to_objects),
+            ("snap-guides", "Snap to guides", &mut e.snap_to_guides),
+        ] {
             ui.label(tr(k, t));
             ui.checkbox(v, "");
             ui.end_row();
@@ -515,7 +643,8 @@ fn editing(a: &mut App, ui: &mut Ui) {
     if ui.button(tr("editing-project", "Use in this project too")).clicked() {
         let e = a.prefs.editing.clone();
         a.edit("Grid settings", |p, _| {
-            (p.grid.spacing, p.grid.snap_grid, p.grid.snap_objects, p.grid.snap_guides, p.optimization.curve_tolerance) = (e.grid_spacing, e.snap_to_grid, e.snap_to_objects, e.snap_to_guides, e.curve_tolerance);
+            (p.grid.spacing, p.grid.snap_grid, p.grid.snap_objects, p.grid.snap_guides, p.optimization.curve_tolerance) =
+                (e.grid_spacing, e.snap_to_grid, e.snap_to_objects, e.snap_to_guides, e.curve_tolerance);
             Ok(())
         });
     }
@@ -534,7 +663,9 @@ fn editing(a: &mut App, ui: &mut Ui) {
     if let Some(i) = gone {
         a.prefs.paths.fonts.remove(i);
     }
-    if ui.button(tr("folder-add", "Add folder…")).clicked() && let Some(p) = rfd::FileDialog::new().pick_folder() {
+    if ui.button(tr("folder-add", "Add folder…")).clicked()
+        && let Some(p) = rfd::FileDialog::new().pick_folder()
+    {
         a.prefs.paths.fonts.push(p);
         changed = true;
     }
@@ -552,7 +683,10 @@ fn keys(a: &mut App, ui: &mut Ui) {
     });
     if let Some((id, c, users)) = a.panel.settings.clash.clone() {
         ui.horizontal(|ui| {
-            ui.colored_label(theme::WARN, format!("{} {} {}", c.label(Platform::current()), tr("keys-used", "is used by"), users.join(", ")));
+            ui.colored_label(
+                theme::WARN,
+                format!("{} {} {}", c.label(Platform::current()), tr("keys-used", "is used by"), users.join(", ")),
+            );
             if ui.button(tr("keys-take", "Use it here instead")).clicked() {
                 let r = a.hotkeys.set_forced(&id, vec![c.clone()]);
                 a.report(r);
@@ -581,36 +715,52 @@ fn keys(a: &mut App, ui: &mut Ui) {
         }
     }
     let list: Vec<(String, String)> = a.hotkeys.search(&a.panel.settings.query).iter().map(|c| (c.id.clone(), c.label.clone())).collect();
-    egui::ScrollArea::vertical().max_height(380.0).show(ui, |ui| egui::Grid::new("keys").striped(true).num_columns(4).show(ui, |ui| for (id, label) in list {
-        ui.label(label);
-        let k = a.hotkeys.chords(&id).iter().map(|c| c.label(Platform::current())).collect::<Vec<_>>().join(", ");
-        if ui.button(if k.is_empty() { "—".into() } else { k }).on_hover_text(tr("keys-change", "Change")).clicked() {
-            a.panel.settings.capture = Some(id.clone());
-        }
-        if ui.small_button("✕").on_hover_text(tr("keys-clear", "No key")).clicked() {
-            let r = a.hotkeys.clear(&id);
-            a.report(r);
-            a.save_hotkeys();
-        }
-        if a.hotkeys.is_changed(&id) && ui.small_button("↺").on_hover_text(tr("reset", "Reset")).clicked() {
-            a.hotkeys.reset(&id);
-            a.save_hotkeys();
-        }
-        ui.end_row();
-    }));
+    egui::ScrollArea::vertical().max_height(380.0).show(ui, |ui| {
+        egui::Grid::new("keys").striped(true).num_columns(4).show(ui, |ui| {
+            for (id, label) in list {
+                ui.label(label);
+                let k = a.hotkeys.chords(&id).iter().map(|c| c.label(Platform::current())).collect::<Vec<_>>().join(", ");
+                if ui.button(if k.is_empty() { "—".into() } else { k }).on_hover_text(tr("keys-change", "Change")).clicked() {
+                    a.panel.settings.capture = Some(id.clone());
+                }
+                if ui.small_button("✕").on_hover_text(tr("keys-clear", "No key")).clicked() {
+                    let r = a.hotkeys.clear(&id);
+                    a.report(r);
+                    a.save_hotkeys();
+                }
+                if a.hotkeys.is_changed(&id) && ui.small_button("↺").on_hover_text(tr("reset", "Reset")).clicked() {
+                    a.hotkeys.reset(&id);
+                    a.save_hotkeys();
+                }
+                ui.end_row();
+            }
+        })
+    });
 }
 fn gcode(a: &mut App, ui: &mut Ui) {
-    ui.label(tr("gcode-text", "Profiles decide which commands are written. Built-in profiles cannot be changed; make a copy that inherits from one."));
+    ui.label(tr(
+        "gcode-text",
+        "Profiles decide which commands are written. Built-in profiles cannot be changed; make a copy that inherits from one.",
+    ));
     let set = crate::machine::profiles(a);
     let names: Vec<String> = set.names().map(str::to_owned).collect();
     ui.horizontal_wrapped(|ui| {
         for n in &names {
             let own = !ProfileSet::is_builtin(n);
-            if ui.selectable_label(a.panel.settings.profile.as_ref().is_some_and(|p| p.name == *n), if own { format!("✎ {n}") } else { n.clone() }).clicked() && let Some(p) = set.get(n) {
+            if ui
+                .selectable_label(
+                    a.panel.settings.profile.as_ref().is_some_and(|p| p.name == *n),
+                    if own { format!("✎ {n}") } else { n.clone() },
+                )
+                .clicked()
+                && let Some(p) = set.get(n)
+            {
                 open_profile(a, p.clone());
             }
         }
-        if ui.button(tr("import", "Import…")).clicked() && let Some(p) = rfd::FileDialog::new().add_filter("JSON", &["json"]).pick_file() {
+        if ui.button(tr("import", "Import…")).clicked()
+            && let Some(p) = rfd::FileDialog::new().add_filter("JSON", &["json"]).pick_file()
+        {
             let r = std::fs::read_to_string(p).map_err(|e| e.to_string()).and_then(|t| GcodeProfile::import(&t).map_err(|e| e.to_string()));
             if let Some(p) = a.report(r) {
                 open_profile(a, p);
@@ -628,7 +778,9 @@ fn gcode(a: &mut App, ui: &mut Ui) {
             p = GcodeProfile::new(name, Some(&base));
             a.panel.settings.profile_json = "{}".into();
         }
-        if ui.button(tr("export-short", "Export…")).clicked() && let Some(f) = rfd::FileDialog::new().set_file_name("gcode-profile.json").save_file() {
+        if ui.button(tr("export-short", "Export…")).clicked()
+            && let Some(f) = rfd::FileDialog::new().set_file_name("gcode-profile.json").save_file()
+        {
             let r = std::fs::write(f, p.export());
             a.report(r);
         }
@@ -641,23 +793,39 @@ fn gcode(a: &mut App, ui: &mut Ui) {
     egui::ScrollArea::vertical().max_height(330.0).show(ui, |ui| {
         ui.add_enabled_ui(!fixed, |ui| {
             ui.label(tr("gcode-settings", "Settings (JSON)"));
-            ui.add(egui::TextEdit::multiline(&mut a.panel.settings.profile_json).desired_rows(3).desired_width(f32::INFINITY).font(egui::TextStyle::Monospace));
-            egui::Grid::new("slots").num_columns(3).striped(true).show(ui, |ui| for s in Slot::ALL {
-                ui.monospace(s.name());
-                let mut own = p.blocks.contains_key(&s);
-                if ui.checkbox(&mut own, "").on_hover_text(tr("gcode-own", "Own text instead of the inherited one")).changed() {
-                    if own { p.blocks.insert(s, base.as_ref().map(|b| b.block(s).to_owned()).unwrap_or_default()); } else { p.blocks.remove(&s); }
+            ui.add(
+                egui::TextEdit::multiline(&mut a.panel.settings.profile_json)
+                    .desired_rows(3)
+                    .desired_width(f32::INFINITY)
+                    .font(egui::TextStyle::Monospace),
+            );
+            egui::Grid::new("slots").num_columns(3).striped(true).show(ui, |ui| {
+                for s in Slot::ALL {
+                    ui.monospace(s.name());
+                    let mut own = p.blocks.contains_key(&s);
+                    if ui.checkbox(&mut own, "").on_hover_text(tr("gcode-own", "Own text instead of the inherited one")).changed() {
+                        if own {
+                            p.blocks.insert(s, base.as_ref().map(|b| b.block(s).to_owned()).unwrap_or_default());
+                        } else {
+                            p.blocks.remove(&s);
+                        }
+                    }
+                    match p.blocks.get_mut(&s) {
+                        Some(t) => {
+                            ui.add(egui::TextEdit::multiline(t).desired_rows(1).desired_width(420.0).font(egui::TextStyle::Monospace));
+                        }
+                        None => {
+                            ui.weak(RichText::new(base.as_ref().map(|b| b.block(s).to_owned()).unwrap_or_default()).monospace());
+                        }
+                    }
+                    ui.end_row();
                 }
-                match p.blocks.get_mut(&s) {
-                    Some(t) => { ui.add(egui::TextEdit::multiline(t).desired_rows(1).desired_width(420.0).font(egui::TextStyle::Monospace)); }
-                    None => { ui.weak(RichText::new(base.as_ref().map(|b| b.block(s).to_owned()).unwrap_or_default()).monospace()); }
-                }
-                ui.end_row();
             });
         });
     });
     if !fixed {
-        let parsed = serde_json::from_str(&a.panel.settings.profile_json).map_err(|e| format!("{}: {e}", tr("gcode-settings", "Settings (JSON)")));
+        let parsed =
+            serde_json::from_str(&a.panel.settings.profile_json).map_err(|e| format!("{}: {e}", tr("gcode-settings", "Settings (JSON)")));
         let check = parsed.and_then(|s| {
             p.settings = s;
             let mut set = set.clone();
@@ -667,7 +835,9 @@ fn gcode(a: &mut App, ui: &mut Ui) {
             ui.colored_label(theme::DANGER, e);
         }
         ui.horizontal(|ui| {
-            if ui.add_enabled(check.is_ok() && !p.name.trim().is_empty(), egui::Button::new(tr("save", "Save"))).clicked() && let Ok(v) = serde_json::from_str(&p.export()) {
+            if ui.add_enabled(check.is_ok() && !p.name.trim().is_empty(), egui::Button::new(tr("save", "Save"))).clicked()
+                && let Ok(v) = serde_json::from_str(&p.export())
+            {
                 a.prefs.gcode_profiles.insert(p.name.clone(), v);
                 a.persist();
                 a.info(tr("gcode-saved", "Profile saved. Try it with the simulator before using it on a machine."));
@@ -676,7 +846,9 @@ fn gcode(a: &mut App, ui: &mut Ui) {
                 let user = a.prefs.devices.iter().find(|d| d.options.get(PROFILE_OPTION) == Some(&p.name)).map(|d| d.name.clone());
                 match user {
                     Some(d) => a.error(format!("{} {d}", tr("gcode-used", "The profile is used by the device"))),
-                    None => { a.prefs.gcode_profiles.remove(&p.name); }
+                    None => {
+                        a.prefs.gcode_profiles.remove(&p.name);
+                    }
                 }
             }
         });
@@ -738,20 +910,29 @@ fn backup(a: &mut App, ui: &mut Ui) {
             ui.label(format!("{:?} · {} · {:?}", e.section, e.name, e.state));
         }
         let mut done = false;
-        ui.horizontal(|ui| for (k, t, r) in [("bundle-mine", "Import, keep mine on conflict", Resolution::KeepMine), ("bundle-theirs", "Import, take theirs on conflict", Resolution::TakeTheirs), ("bundle-both", "Import, keep both", Resolution::KeepBoth)] {
-            if ui.button(tr(k, t)).clicked() {
-                let s = b.sections().into_iter().map(|x| (x, r)).collect();
-                let bak = store.create(&a.prefs, clock());
-                a.report(bak);
-                let r = b.apply(&mut Target { preferences: &mut a.prefs, materials: &mut a.materials, hotkeys: &mut keys, art_dir: &dir }, &s);
-                if a.report(r).is_some() {
-                    a.hotkeys.set_overrides(keys.clone());
-                    a.save_hotkeys();
-                    a.save_materials();
-                    let p = a.prefs.clone();
-                    adopt(a, p);
+        ui.horizontal(|ui| {
+            for (k, t, r) in [
+                ("bundle-mine", "Import, keep mine on conflict", Resolution::KeepMine),
+                ("bundle-theirs", "Import, take theirs on conflict", Resolution::TakeTheirs),
+                ("bundle-both", "Import, keep both", Resolution::KeepBoth),
+            ] {
+                if ui.button(tr(k, t)).clicked() {
+                    let s = b.sections().into_iter().map(|x| (x, r)).collect();
+                    let bak = store.create(&a.prefs, clock());
+                    a.report(bak);
+                    let r = b.apply(
+                        &mut Target { preferences: &mut a.prefs, materials: &mut a.materials, hotkeys: &mut keys, art_dir: &dir },
+                        &s,
+                    );
+                    if a.report(r).is_some() {
+                        a.hotkeys.set_overrides(keys.clone());
+                        a.save_hotkeys();
+                        a.save_materials();
+                        let p = a.prefs.clone();
+                        adopt(a, p);
+                    }
+                    done = true;
                 }
-                done = true;
             }
         });
         if !done {
@@ -760,16 +941,18 @@ fn backup(a: &mut App, ui: &mut Ui) {
     }
     ui.separator();
     ui.strong(tr("reset-title", "Reset to the original values"));
-    ui.horizontal_wrapped(|ui| for s in Section::ALL {
-        if ui.small_button(format!("{s:?}")).clicked() {
-            // Undo is possible through the backup made first.
-            let r = store.create(&a.prefs, clock());
-            if a.report(r).is_some() {
-                let mut p = a.prefs.clone();
-                p.reset(s);
-                adopt(a, p);
-                a.panel.settings.backups = None;
-                a.info(tr("reset-done", "Reset. A backup was made first."));
+    ui.horizontal_wrapped(|ui| {
+        for s in Section::ALL {
+            if ui.small_button(format!("{s:?}")).clicked() {
+                // Undo is possible through the backup made first.
+                let r = store.create(&a.prefs, clock());
+                if a.report(r).is_some() {
+                    let mut p = a.prefs.clone();
+                    p.reset(s);
+                    adopt(a, p);
+                    a.panel.settings.backups = None;
+                    a.info(tr("reset-done", "Reset. A backup was made first."));
+                }
             }
         }
     });
@@ -797,13 +980,34 @@ fn fetch(url: &str) -> Result<Vec<u8>, String> {
     if !url.starts_with("https://") {
         return Err(tr("update-https", "The address must begin with https://").into_owned());
     }
-    let o = std::process::Command::new("curl").args(["-fsS", "--proto", "=https", "--proto-redir", "=https", "-L", "--max-time", "20", "--max-filesize", "1000000", "-A", "taglio", "--url", url]).output().map_err(|e| format!("curl: {e}"))?;
+    let o = std::process::Command::new("curl")
+        .args([
+            "-fsS",
+            "--proto",
+            "=https",
+            "--proto-redir",
+            "=https",
+            "-L",
+            "--max-time",
+            "20",
+            "--max-filesize",
+            "1000000",
+            "-A",
+            "taglio",
+            "--url",
+            url,
+        ])
+        .output()
+        .map_err(|e| format!("curl: {e}"))?;
     if o.status.success() { Ok(o.stdout) } else { Err(String::from_utf8_lossy(&o.stderr).trim().to_owned()) }
 }
 fn update(a: &mut App, ui: &mut Ui) {
     ui.label(format!("{} {}", tr("version", "Version"), env!("CARGO_PKG_VERSION")));
     let Some(k) = key() else {
-        ui.label(tr("update-none", "This build has no update source: it contains no key to check the origin of an update. Install new versions by hand."));
+        ui.label(tr(
+            "update-none",
+            "This build has no update source: it contains no key to check the origin of an update. Install new versions by hand.",
+        ));
         return;
     };
     ui.checkbox(&mut a.prefs.general.check_for_updates, tr("update-allow", "Allow Taglio to ask for updates when I press the button"));
@@ -811,16 +1015,25 @@ fn update(a: &mut App, ui: &mut Ui) {
     if ui.add(egui::TextEdit::singleline(&mut url).hint_text("https://…").desired_width(400.0)).changed() {
         a.prefs.general.update_url = (!url.is_empty()).then(|| url.clone());
     }
-    if ui.add_enabled(a.prefs.general.check_for_updates && !url.is_empty() && !a.busy("update"), egui::Button::new(tr("update-check", "Check now"))).clicked() {
+    if ui
+        .add_enabled(
+            a.prefs.general.check_for_updates && !url.is_empty() && !a.busy("update"),
+            egui::Button::new(tr("update-check", "Check now")),
+        )
+        .clicked()
+    {
         a.spawn(&tr("job-update", "Checking for updates"), "update", move |_| {
             let r = fetch(&url).and_then(|m| Ok((m, fetch(&format!("{url}.sig"))?))).and_then(|(m, s)| {
-                updates::check(env!("CARGO_PKG_VERSION"), &m, &s, &k, clock(), (std::env::consts::OS, std::env::consts::ARCH), false).map_err(|e| e.to_string())
+                updates::check(env!("CARGO_PKG_VERSION"), &m, &s, &k, clock(), (std::env::consts::OS, std::env::consts::ARCH), false)
+                    .map_err(|e| e.to_string())
             });
             Box::new(move |a| a.panel.settings.update = Some(r))
         });
     }
     match &a.panel.settings.update {
-        Some(Ok(UpdateStatus::UpToDate)) => { ui.colored_label(theme::SAFE, tr("update-current", "You have the newest version.")); }
+        Some(Ok(UpdateStatus::UpToDate)) => {
+            ui.colored_label(theme::SAFE, tr("update-current", "You have the newest version."));
+        }
         Some(Ok(UpdateStatus::Available { version, notes, download, .. })) => {
             ui.strong(format!("{} {}.{}.{}", tr("update-new", "New version"), version.major, version.minor, version.patch));
             ui.label(notes);
@@ -829,10 +1042,14 @@ fn update(a: &mut App, ui: &mut Ui) {
                     ui.hyperlink_to(tr("update-download", "Open the download in the browser"), &d.url);
                     ui.weak(format!("SHA-256 {}", d.sha256));
                 }
-                None => { ui.label(tr("update-no-file", "There is no file for this system.")); }
+                None => {
+                    ui.label(tr("update-no-file", "There is no file for this system."));
+                }
             }
         }
-        Some(Err(e)) => { ui.colored_label(theme::DANGER, e); }
+        Some(Err(e)) => {
+            ui.colored_label(theme::DANGER, e);
+        }
         None => {}
     }
 }
@@ -865,7 +1082,11 @@ pub fn poll_bridge(a: &mut App) {
         match e {
             BridgeEvent::ImportFile(p) => {
                 a.info(format!("{} {}", tr("bridge-import", "Another program sends"), p.display()));
-                if p.extension().is_some_and(|x| x.eq_ignore_ascii_case("stl")) { crate::dialogs::import_model(a, p) } else { a.import(p, a.import_options()) }
+                if p.extension().is_some_and(|x| x.eq_ignore_ascii_case("stl")) {
+                    crate::dialogs::import_model(a, p)
+                } else {
+                    a.import(p, a.import_options())
+                }
             }
             #[allow(unreachable_patterns)]
             _ => a.ctx.send_viewport_cmd(egui::ViewportCommand::Focus),
@@ -879,11 +1100,19 @@ pub struct SupportDialog {
     open: usize,
 }
 pub fn prepare_support(a: &mut App) {
-    let info = SystemInfo { app_version: env!("CARGO_PKG_VERSION").into(), os: std::env::consts::OS.into(), arch: std::env::consts::ARCH.into(), locale: system_language().unwrap_or_default(), display_scale: f64::from(a.ctx.pixels_per_point()), ..Default::default() };
+    let info = SystemInfo {
+        app_version: env!("CARGO_PKG_VERSION").into(),
+        os: std::env::consts::OS.into(),
+        arch: std::env::consts::ARCH.into(),
+        locale: system_language().unwrap_or_default(),
+        display_scale: f64::from(a.ctx.pixels_per_point()),
+        ..Default::default()
+    };
     let console: String = a.machine.console.iter().map(|(d, l)| format!("{d} {l}\n")).collect();
     let logs = [("messages.txt".to_owned(), a.log.join("\n")), ("console.txt".to_owned(), console)];
     let logs: Vec<_> = logs.into_iter().filter(|l| !l.1.is_empty()).collect();
-    let r = Redactor::new(&Identity::from_env()).and_then(|r| SupportPreview::build(&r, &info, serde_json::to_value(&a.prefs).ok().as_ref(), &logs));
+    let r = Redactor::new(&Identity::from_env())
+        .and_then(|r| SupportPreview::build(&r, &info, serde_json::to_value(&a.prefs).ok().as_ref(), &logs));
     if let Some(preview) = a.report(r) {
         // Everything has to be approved by the user, one by one.
         a.dialog = Some(Dialog::Support(SupportDialog { preview, approved: BTreeSet::new(), open: 0 }));
@@ -896,7 +1125,11 @@ pub fn support(s: &mut SupportDialog, a: &mut App, ui: &mut Ui) -> bool {
         ui.horizontal(|ui| {
             let mut on = s.approved.contains(&e.name);
             if ui.checkbox(&mut on, "").changed() {
-                if on { s.approved.insert(e.name.clone()); } else { s.approved.remove(&e.name); }
+                if on {
+                    s.approved.insert(e.name.clone());
+                } else {
+                    s.approved.remove(&e.name);
+                }
             }
             ui.selectable_value(&mut s.open, i, &e.name);
             ui.weak(format!("{} B", e.content.len()));
