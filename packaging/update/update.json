@@ -1,0 +1,31 @@
+{
+  "format": "taglio-update",
+  "version": "0.2.0",
+  "published": "2026-12-29T00:24:01.418794100Z",
+  "expires": "2028-02-02T00:24:01.418794100Z",
+  "notes": "Taglio now looks for new versions once a day and installs them after you confirm. This can be switched off under Settings > Updates.",
+  "notes_url": "https://github.com/inalto/Taglio/releases/tag/v0.2.0",
+  "downloads": [
+    {
+      "os": "windows",
+      "arch": "x86_64",
+      "url": "https://github.com/inalto/Taglio/releases/download/v0.2.0/taglio-0.2.0-setup.exe",
+      "size": 13625304,
+      "sha256": "49b7de27c6c7082b37d3048da654463c0bc25956705055934228becfb57b763d"
+    },
+    {
+      "os": "macos",
+      "arch": "aarch64",
+      "url": "https://github.com/inalto/Taglio/releases/download/v0.2.0/Taglio-0.2.0-macos-arm64.dmg",
+      "size": 16317366,
+      "sha256": "c89a35ca38627ed5dc95d312f024e9ee94b677717f3075ce2479327b57868d4c"
+    },
+    {
+      "os": "linux",
+      "arch": "x86_64",
+      "url": "https://github.com/inalto/Taglio/releases/download/v0.2.0/taglio-0.2.0-linux-x86_64.tar.gz",
+      "size": 19693649,
+      "sha256": "45e220efad7086afc29b855944aa9e947c2d027ca7096c7456837d8f9c5703d5"
+    }
+  ]
+}
